@@ -1,0 +1,16 @@
+[package]
+name = "simwork"
+description = "Packet-level network simulator; re-exports every simwork crate"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+simwork-util.workspace = true
+simwork-packet.workspace = true
+simwork-core.workspace = true
+simwork-channels.workspace = true
+simwork-devices.workspace = true
+simwork-nodes.workspace = true
+simwork-sockets.workspace = true
+simwork-apps.workspace = true

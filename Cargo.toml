@@ -1,6 +1,18 @@
-[package]
-name = "simwork"
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
+license = "MIT"
 
-[dependencies]
+[workspace.dependencies]
+simwork-util = { path = "crates/simwork-util" }
+simwork-packet = { path = "crates/simwork-packet" }
+simwork-core = { path = "crates/simwork-core" }
+simwork-channels = { path = "crates/simwork-channels" }
+simwork-devices = { path = "crates/simwork-devices" }
+simwork-nodes = { path = "crates/simwork-nodes" }
+simwork-sockets = { path = "crates/simwork-sockets" }
+simwork-apps = { path = "crates/simwork-apps" }

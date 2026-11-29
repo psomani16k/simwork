@@ -1,0 +1,10 @@
+[package]
+name = "simwork-apps"
+description = "Application implementations for simwork"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+simwork-util.workspace = true
+simwork-core.workspace = true

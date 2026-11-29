@@ -5,3 +5,76 @@ version = 4
 [[package]]
 name = "simwork"
 version = "0.1.0"
+dependencies = [
+ "simwork-apps",
+ "simwork-channels",
+ "simwork-core",
+ "simwork-devices",
+ "simwork-nodes",
+ "simwork-packet",
+ "simwork-sockets",
+ "simwork-util",
+]
+
+[[package]]
+name = "simwork-apps"
+version = "0.1.0"
+dependencies = [
+ "simwork-core",
+ "simwork-util",
+]
+
+[[package]]
+name = "simwork-channels"
+version = "0.1.0"
+dependencies = [
+ "simwork-core",
+ "simwork-packet",
+ "simwork-util",
+]
+
+[[package]]
+name = "simwork-core"
+version = "0.1.0"
+dependencies = [
+ "simwork-packet",
+ "simwork-util",
+]
+
+[[package]]
+name = "simwork-devices"
+version = "0.1.0"
+dependencies = [
+ "simwork-core",
+ "simwork-packet",
+ "simwork-util",
+]
+
+[[package]]
+name = "simwork-nodes"
+version = "0.1.0"
+dependencies = [
+ "simwork-core",
+ "simwork-packet",
+ "simwork-util",
+]
+
+[[package]]
+name = "simwork-packet"
+version = "0.1.0"
+dependencies = [
+ "simwork-util",
+]
+
+[[package]]
+name = "simwork-sockets"
+version = "0.1.0"
+dependencies = [
+ "simwork-core",
+ "simwork-packet",
+ "simwork-util",
+]
+
+[[package]]
+name = "simwork-util"
+version = "0.1.0"

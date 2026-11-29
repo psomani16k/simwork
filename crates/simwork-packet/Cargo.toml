@@ -1,0 +1,9 @@
+[package]
+name = "simwork-packet"
+description = "Packet model and protocol headers for simwork"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+simwork-util.workspace = true

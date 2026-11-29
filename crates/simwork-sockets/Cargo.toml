@@ -1,0 +1,11 @@
+[package]
+name = "simwork-sockets"
+description = "Transport-layer socket implementations for simwork"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+simwork-util.workspace = true
+simwork-packet.workspace = true
+simwork-core.workspace = true
