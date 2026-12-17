@@ -27,6 +27,7 @@ pub enum ApplicationToSocket {
 }
 
 pub enum NodeToSocket {
+    /// data, local, remote
     Data(Packet, IpAddress, IpAddress),
 }
 

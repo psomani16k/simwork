@@ -42,7 +42,7 @@ impl Application {
             match *status {
                 ConnectionStatus::Connected => {
                     // before the impl runs, so it can Send/Close on it right away
-                    ctx.register_handle(self.id, *handle, *socket_id, *local, *remote)
+                    ctx.register_connection_handle(self.id, *handle, *socket_id, *local, *remote)
                 }
                 ConnectionStatus::Disconnected => disconnected = Some(*handle),
             }
@@ -52,7 +52,7 @@ impl Application {
 
         // after routing, since outputs may still use the handle
         if let Some(handle) = disconnected {
-            ctx.unregister_handle(self.id, handle);
+            ctx.unregister_connection_handle(handle);
         }
         events
     }
@@ -65,7 +65,9 @@ impl Application {
             ApplicationEvent::FromSocket(sock_id, event) => {
                 self.handle_event_from_socket(&app_ctx, event)
             }
-            ApplicationEvent::FromSelf(event) => self.handle_event_from_application(&app_ctx, event),
+            ApplicationEvent::FromSelf(event) => {
+                self.handle_event_from_application(&app_ctx, event)
+            }
         };
 
         let events = event_data

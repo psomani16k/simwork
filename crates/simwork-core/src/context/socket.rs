@@ -1,6 +1,11 @@
-use crate::{context::Ctx, socket::id::SocketId};
+use std::collections::HashSet;
 
-pub(crate) struct SocketContext {}
+use crate::{application::events::ConnectionHandle, context::Ctx, socket::id::SocketId};
+
+#[derive(Default)]
+pub(super) struct SocketContext {
+    pub handles: HashSet<ConnectionHandle>,
+}
 
 pub type SockCtx<'a> = Ctx<'a, SocketId>;
 
@@ -9,4 +14,3 @@ impl SockCtx<'_> {
         self.sim_ctx.sock_ctx.get(&self.id)
     }
 }
-

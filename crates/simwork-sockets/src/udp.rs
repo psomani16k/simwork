@@ -1,19 +1,30 @@
 use simwork_core::{
     application::events::ConnectionHandle,
     context::socket::SockCtx,
-    socket::interface::{SocketEventOutput, SocketImpl},
+    socket::{events::SocketOutput, interface::SocketImpl},
 };
 use simwork_packet::Packet;
-use simwork_util::address::Endpoint;
+use simwork_util::{
+    address::{Endpoint, IpAddress},
+    duration::Duration,
+};
 
 pub struct UdpSocket {}
 
 impl SocketImpl for UdpSocket {
-    fn bind(&mut self, _: &SockCtx, self_endpoint: Endpoint) -> Vec<SocketEventOutput> {
+    fn connect(&mut self, ctx: &SockCtx, remote: Endpoint) -> Vec<(Duration, SocketOutput)> {
         todo!()
     }
 
-    fn connect(&mut self, ctx: &SockCtx, remote_endpoint: Endpoint) -> Vec<SocketEventOutput> {
+    fn close(&mut self, ctx: &SockCtx, handle: ConnectionHandle) -> Vec<(Duration, SocketOutput)> {
+        todo!()
+    }
+
+    fn bind(&mut self, ctx: &SockCtx, local: Endpoint) -> Vec<(Duration, SocketOutput)> {
+        todo!()
+    }
+
+    fn unbind(&mut self, ctx: &SockCtx, local: Endpoint) -> Vec<(Duration, SocketOutput)> {
         todo!()
     }
 
@@ -22,15 +33,17 @@ impl SocketImpl for UdpSocket {
         ctx: &SockCtx,
         conn_handle: ConnectionHandle,
         data: Vec<u8>,
-    ) -> Vec<SocketEventOutput> {
+    ) -> Vec<(Duration, SocketOutput)> {
         todo!()
     }
 
-    fn on_receive(&mut self, _: &SockCtx, packet: Packet) -> Vec<SocketEventOutput> {
-        todo!()
-    }
-
-    fn close(&mut self, _: &SockCtx, conn_handle: ConnectionHandle) -> Vec<SocketEventOutput> {
+    fn on_receive(
+        &mut self,
+        ctx: &SockCtx,
+        local: IpAddress,
+        remote: IpAddress,
+        packet: Packet,
+    ) -> Vec<(Duration, SocketOutput)> {
         todo!()
     }
 }

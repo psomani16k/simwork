@@ -6,10 +6,10 @@ use crate::{
     socket::{
         events::{ApplicationToSocket, NodeToSocket, SocketEvent, SocketOutput},
         id::SocketId,
-        interface::{SocketEventOutput, SocketImpl},
+        interface::SocketImpl,
     },
 };
-use simwork_util::{address::Port, time::SimTime};
+use simwork_util::{address::Port, duration::Duration, time::SimTime};
 
 pub struct Socket {
     id: SocketId,
@@ -37,9 +37,9 @@ impl Socket {
 
         let events = event_data
             .into_iter()
-            .map(|out| -> (SimTime, EventType) {
-                let ts = ctx.now() + out.delay;
-                let event = match out.output {
+            .map(|(delay, data)| -> (SimTime, EventType) {
+                let ts = ctx.now() + delay;
+                let event = match data {
                     SocketOutput::ToSelf(to_self) => {
                         EventType::ToSocket(self.id, SocketEvent::FromSelf(to_self))
                     }
@@ -61,7 +61,7 @@ impl Socket {
         &mut self,
         ctx: &SimCtx,
         data: ApplicationToSocket,
-    ) -> Vec<SocketEventOutput> {
+    ) -> Vec<(Duration, SocketOutput)> {
         let ctx = &mut ctx.view(self.id);
         match data {
             ApplicationToSocket::Close(handle) => self.socket_impl.close(ctx, handle),
@@ -81,10 +81,12 @@ impl Socket {
         &mut self,
         ctx: &SimCtx,
         data: NodeToSocket,
-    ) -> Vec<SocketEventOutput> {
+    ) -> Vec<(Duration, SocketOutput)> {
         let ctx = &mut ctx.view(self.id);
         match data {
-            NodeToSocket::Data(packet, remote, local) => self.socket_impl.on_receive(ctx, packet),
+            NodeToSocket::Data(packet, remote, local) => {
+                self.socket_impl.on_receive(ctx, local, remote, packet)
+            }
         }
     }
 }
