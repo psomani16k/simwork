@@ -1,6 +1,8 @@
 pub mod application;
 pub mod channel;
+pub mod context;
 pub mod device;
+pub mod entity;
 pub mod event;
 pub mod event_queue;
 pub mod node;

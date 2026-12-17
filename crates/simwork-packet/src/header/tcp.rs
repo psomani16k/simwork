@@ -48,12 +48,82 @@ pub struct TcpHeader {
 }
 
 impl TcpHeader {
+    const FIN: u8 = 0x01;
+    const SYN: u8 = 0x02;
+    const ACK: u8 = 0x10;
+
+    pub fn source_port(&self) -> Port {
+        Port::TCP(u16::from_be_bytes(self.source_port))
+    }
+
     pub fn destination_port(&self) -> Port {
         Port::TCP(self.destination_port_raw())
     }
 
     pub fn destination_port_raw(&self) -> u16 {
         u16::from_be_bytes(self.dest_port)
+    }
+
+    pub fn seq_number(&self) -> u32 {
+        u32::from_be_bytes(self.seq_number)
+    }
+
+    pub fn set_src_port(&mut self, port: u16) {
+        self.source_port = port.to_be_bytes();
+    }
+
+    pub fn set_dest_port(&mut self, port: u16) {
+        self.dest_port = port.to_be_bytes();
+    }
+
+    pub fn set_syn(&mut self) {
+        self.flags |= Self::SYN;
+    }
+
+    /// Sets the ACK flag and the ACK number: the next sequence number expected
+    /// from the peer.
+    pub fn set_ack(&mut self, ack_number: u32) {
+        self.flags |= Self::ACK;
+        self.ack_number = ack_number.to_be_bytes();
+    }
+
+    pub fn set_fin(&mut self) {
+        self.flags |= Self::FIN;
+    }
+
+    pub fn is_syn(&self) -> bool {
+        self.flags & Self::SYN != 0
+    }
+
+    pub fn is_ack(&self) -> bool {
+        self.flags & Self::ACK != 0
+    }
+
+    pub fn is_fin(&self) -> bool {
+        self.flags & Self::FIN != 0
+    }
+}
+
+/// A header with no flags and no options. Ports, sequence number and ACK number
+/// are zero, and the window is the largest that fits without window scaling.
+impl Default for TcpHeader {
+    fn default() -> Self {
+        TcpHeader {
+            source_port: [0; 2],
+            dest_port: [0; 2],
+            seq_number: [0; 4],
+            ack_number: [0; 4],
+            // Upper 4 bits: header length in 4-byte words, 5 without options.
+            data_offset_reserved: 5 << 4,
+            flags: 0,
+            window: u16::MAX.to_be_bytes(),
+            checksum: [0; 2],
+            urgent_pointer: [0; 2],
+            options: TcpOptions {
+                len: 0,
+                buf: [0; 40],
+            },
+        }
     }
 }
 

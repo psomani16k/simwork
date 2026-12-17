@@ -1,4 +1,4 @@
-use crate::event::{device_events::NodeToDevice, socket_events::NodeToSocket};
+use crate::{device::events::NodeToDevice, socket::events::NodeToSocket};
 use simwork_packet::Packet;
 use simwork_util::address::{IpAddress, MacAddress, Port};
 

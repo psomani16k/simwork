@@ -1,14 +1,14 @@
 use std::collections::HashMap;
 
 use crate::{
-    channel::{id::ChannelId, interface::ChannelImpl},
-    device::id::DeviceId,
-    event::{
-        EventType,
-        channel_events::{ChannelEvent, ChannelOutput, ChannelToSelf, DeviceToChannel},
-        device_events::DeviceEvent,
+    channel::{
+        events::{ChannelEvent, ChannelOutput, ChannelToSelf, DeviceToChannel},
+        id::ChannelId,
+        interface::ChannelImpl,
     },
-    sim::ctx::SimCtx,
+    context::{SimCtx, channel::ChanCtx},
+    device::{events::DeviceEvent, id::DeviceId},
+    event::EventType,
 };
 use simwork_util::{address::MacAddress, duration::Duration, time::SimTime};
 
@@ -44,7 +44,7 @@ impl Channel {
                         EventType::ToDevice(device_id, DeviceEvent::FromChannel(channel_to_device))
                     }
                 };
-                Some((ctx.now + delay, event))
+                Some((ctx.now() + delay, event))
             })
             .collect()
     }
@@ -63,10 +63,11 @@ impl Channel {
         source: MacAddress,
         event: DeviceToChannel,
     ) -> Vec<(Duration, ChannelOutput)> {
+        let chan_ctx: ChanCtx = ctx.view(self.id);
         match event {
-            DeviceToChannel::Send(packet) => {
-                self.channel_impl.on_packet_from_device(ctx, source, packet)
-            }
+            DeviceToChannel::Send(packet) => self
+                .channel_impl
+                .on_packet_from_device(&chan_ctx, source, packet),
         }
     }
 }

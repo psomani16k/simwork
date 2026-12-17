@@ -1,77 +1,99 @@
 use simwork_core::{
-    application::interface::ApplicationImpl,
-    event::{
-        application_events::{ApplicationOutput, ConnectionStatus, SocketError},
-        socket_events::ApplicationToSocket,
+    application::{
+        events::{ApplicationOutput, ConnectionHandle, ConnectionStatus, SocketError},
+        interface::ApplicationImpl,
     },
-    sim::ctx::SimCtx,
+    context::application::AppCtx,
+    socket::events::ApplicationToSocket,
 };
-use simwork_util::{address::Endpoint, duration::Duration, size::Size};
+use simwork_util::{address::Endpoint, duration::Duration, id::CallbackId, size::Size};
 
 /// BulkSendApplication pushes 0's on the channel at the rate supported by the
-/// underlaying stack. It assumes no processing delays.
+/// underlaying stack.
 pub struct BulkSendApplication {
-    connection_status: ConnectionStatus,
+    handle: Option<ConnectionHandle>,
     destination: Endpoint,
+    source: Endpoint,
     sent: Size,
 }
 
 impl ApplicationImpl for BulkSendApplication {
-    fn on_start(&mut self, _ctx: &SimCtx) -> Vec<(Duration, ApplicationOutput)> {
+    fn on_start(&mut self, _ctx: &AppCtx) -> Vec<(Duration, ApplicationOutput)> {
         vec![(
             Duration::ZERO,
-            ApplicationOutput::ToSocket(ApplicationToSocket::Connect(self.destination)),
+            ApplicationOutput::ToSocket(ApplicationToSocket::BindAndConnect(
+                self.source,
+                self.destination,
+            )),
         )]
     }
 
-    fn on_sendable(&mut self, _ctx: &SimCtx, buf: &mut [u8]) -> (Duration, Size) {
-        let sendable = buf.len();
-        (Duration::ZERO, Size::from_bytes(sendable as u32))
+    fn on_connection_status_update(
+        &mut self,
+        _ctx: &AppCtx,
+        handle: ConnectionHandle,
+        status: ConnectionStatus,
+    ) -> Vec<(Duration, ApplicationOutput)> {
+        match status {
+            ConnectionStatus::Connected => {
+                self.handle = Some(handle);
+            }
+            ConnectionStatus::Disconnected => {
+                if self.handle == Some(handle) {
+                    self.handle = None;
+                }
+            }
+        }
+        vec![]
     }
 
-    fn send_callback(&mut self, _ctx: &SimCtx, sent: Size) -> Vec<(Duration, ApplicationOutput)> {
-        self.sent += sent;
-        vec![]
+    fn on_sendable(
+        &mut self,
+        _ctx: &AppCtx,
+        handle: ConnectionHandle,
+        buf: &mut [u8],
+    ) -> (Duration, Size) {
+        if self.handle == Some(handle) {
+            // the `buf` is already initialized as all 0 bytes
+            let sendable = buf.len();
+            let sendable_size = Size::from_bytes(sendable as u32);
+            self.sent += sendable_size;
+            (Duration::ZERO, sendable_size)
+        } else {
+            (Duration::ZERO, Size::ZERO)
+        }
     }
 
     fn on_socket_error(
         &mut self,
-        _ctx: &SimCtx,
+        _ctx: &AppCtx,
+        _handle: ConnectionHandle,
         _err: SocketError,
     ) -> Vec<(Duration, ApplicationOutput)> {
         vec![]
     }
 
-    fn on_connection_status_update(
+    fn on_receive(
         &mut self,
-        _ctx: &SimCtx,
-        status: ConnectionStatus,
+        _ctx: &AppCtx,
+        _handle: ConnectionHandle,
+        _data: Vec<u8>,
     ) -> Vec<(Duration, ApplicationOutput)> {
-        match status {
-            ConnectionStatus::Connected => {
-                self.connection_status = ConnectionStatus::Connected;
-                vec![(
-                    Duration::ZERO,
-                    ApplicationOutput::ToSocket(ApplicationToSocket::Send(Vec::from(
-                        [0u8; 1_000_000],
-                    ))),
-                )]
-            }
-            ConnectionStatus::Disconnected => {
-                self.connection_status = ConnectionStatus::Disconnected;
-                vec![]
-            }
-        }
-    }
-
-    fn on_receive(&mut self, _ctx: &SimCtx, _data: Vec<u8>) -> Vec<(Duration, ApplicationOutput)> {
         vec![]
     }
 
-    fn on_stop(&mut self, _ctx: &SimCtx) -> Vec<(Duration, ApplicationOutput)> {
+    fn on_stop(&mut self, ctx: &AppCtx) -> Vec<(Duration, ApplicationOutput)> {
         vec![(
             Duration::ZERO,
-            ApplicationOutput::ToSocket(ApplicationToSocket::Close),
+            ApplicationOutput::ToSocket(ApplicationToSocket::Unbind(self.source)),
         )]
+    }
+
+    fn on_callback(
+        &mut self,
+        _ctx: &AppCtx,
+        _callback_id: CallbackId,
+    ) -> Vec<(Duration, ApplicationOutput)> {
+        vec![]
     }
 }

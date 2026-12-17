@@ -3,11 +3,11 @@ use std::collections::HashMap;
 use crate::{
     application::{application::Application, id::ApplicationId},
     channel::{channel::Channel, id::ChannelId},
+    context::SimCtx,
     device::{device::Device, id::DeviceId},
     event::{Event, EventId, EventType},
     event_queue::EventQueue,
     node::{id::NodeId, node::Node},
-    sim::ctx::SimCtx,
     socket::{id::SocketId, socket::Socket},
 };
 use simwork_util::time::SimTime;
@@ -44,7 +44,7 @@ impl Sim {
     }
 
     pub fn now(&self) -> SimTime {
-        self.ctx.now
+        self.ctx.now()
     }
 
     pub fn run(&mut self) {
@@ -52,7 +52,7 @@ impl Sim {
             if event.is_cancelled() || self.now().is_after(event.timestamp()) {
                 continue;
             }
-            self.ctx.now = event.timestamp();
+            self.ctx.forward_clock_to_timestamp(event.timestamp());
             self.handle_event(event);
         }
     }
@@ -62,7 +62,7 @@ impl Sim {
         match event_type {
             EventType::ToApplication(app_id, event) => {
                 let app = self.applications.get_mut(&app_id).expect("Exists");
-                let new_events = app.handle_event(&self.ctx, event);
+                let new_events = app.handle_event(&mut self.ctx, event);
                 let _ = self.schedule_raw_events(new_events);
             }
             EventType::ToSocket(socket_id, event) => {
@@ -96,7 +96,7 @@ impl Sim {
     }
 
     pub fn schedule(&mut self, at: SimTime, event_type: EventType) -> EventId {
-        let id = self.ctx.id_generator.next();
+        let id = self.ctx.next_id();
         self.queue.push_event(Event::new(id, at, event_type));
         id
     }

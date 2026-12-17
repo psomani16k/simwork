@@ -1,6 +1,6 @@
 use crate::{
-    event::{channel_events::DeviceToChannel, node_events::DeviceToNode},
-    node::protocol_key::NodeProtocolKey,
+    channel::events::DeviceToChannel,
+    node::{events::DeviceToNode, protocols::NodeProtocols},
 };
 use simwork_packet::Packet;
 use simwork_util::address::MacAddress;
@@ -16,7 +16,7 @@ pub enum DeviceToSelf {}
 pub enum NodeToDevice {
     Send(
         Packet,
-        NodeProtocolKey,
+        NodeProtocols,
         MacAddress, // next hop mac
     ),
 }

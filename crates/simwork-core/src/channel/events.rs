@@ -1,4 +1,4 @@
-use crate::event::device_events::ChannelToDevice;
+use crate::device::events::ChannelToDevice;
 use simwork_packet::Packet;
 use simwork_util::address::MacAddress;
 

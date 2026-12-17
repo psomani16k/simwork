@@ -26,6 +26,15 @@ impl Packet {
         }
     }
 
+    pub fn from_header<T: Into<PacketId>>(header: Header, id: T) -> Self {
+        Self {
+            header,
+            data: PacketData::empty_data(),
+            trailer: Trailer::None,
+            id: id.into(),
+        }
+    }
+
     pub fn unwrap(self) -> (Header, PacketData, Trailer) {
         (self.header, self.data, self.trailer)
     }

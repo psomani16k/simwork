@@ -9,6 +9,12 @@ pub enum PacketData {
     Packet(Box<Packet>),
 }
 
+impl PacketData {
+    pub fn empty_data() -> Self {
+        Self::Data(Vec::new())
+    }
+}
+
 impl Into<Vec<u8>> for PacketData {
     fn into(self) -> Vec<u8> {
         match self {

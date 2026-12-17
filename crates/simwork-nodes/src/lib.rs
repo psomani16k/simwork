@@ -3,7 +3,10 @@ pub mod ipv4;
 pub mod ipv6;
 
 use crate::{arp::ArpNode, ipv4::Ipv4Node, ipv6::Ipv6Node};
-use simwork_core::{event::node_events::NodeOutput, node::interface::NodeImpl, sim::ctx::SimCtx};
+use simwork_core::{
+    context::node::NodeCtx,
+    node::{events::NodeOutput, interface::NodeImpl},
+};
 use simwork_packet::{Packet, header::Header};
 use simwork_util::{address::IpAddress, duration::Duration};
 
@@ -16,7 +19,7 @@ pub struct DemuxNode {
 impl NodeImpl for DemuxNode {
     fn on_packet_from_socket(
         &mut self,
-        ctx: &SimCtx,
+        ctx: &NodeCtx,
         packet: Packet,
         dest_ip: IpAddress,
     ) -> Vec<(Duration, NodeOutput)> {
@@ -40,7 +43,7 @@ impl NodeImpl for DemuxNode {
 
     fn on_packet_from_device(
         &mut self,
-        ctx: &SimCtx,
+        ctx: &NodeCtx,
         packet: Packet,
     ) -> Vec<(Duration, NodeOutput)> {
         match packet.peek_header() {

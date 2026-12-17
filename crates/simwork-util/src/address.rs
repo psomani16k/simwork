@@ -2,6 +2,9 @@
 pub struct Ipv4Address([u8; 4]);
 
 impl Ipv4Address {
+    /// `0.0.0.0`: any local address.
+    pub const UNSPECIFIED: Self = Ipv4Address([0u8; 4]);
+
     pub fn new(octets: [u8; 4]) -> Self {
         Ipv4Address(octets)
     }
@@ -15,6 +18,9 @@ impl Ipv4Address {
 pub struct Ipv6Address([u8; 16]);
 
 impl Ipv6Address {
+    /// `::`: any local address.
+    pub const UNSPECIFIED: Self = Ipv6Address([0u8; 16]);
+
     pub fn new(octets: [u8; 16]) -> Self {
         Ipv6Address(octets)
     }
@@ -57,6 +63,15 @@ impl Endpoint {
 pub enum Port {
     TCP(u16),
     UDP(u16),
+}
+
+impl Port {
+    pub fn raw_port(&self) -> u16 {
+        match *self {
+            Port::TCP(p) => p,
+            Port::UDP(p) => p,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]

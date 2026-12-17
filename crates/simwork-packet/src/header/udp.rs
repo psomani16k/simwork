@@ -29,6 +29,17 @@ pub struct UdpHeader {
 }
 
 impl UdpHeader {
+    const LEN: usize = 8;
+
+    pub fn new(src_port: u16, dest_port: u16) -> Self {
+        Self {
+            source_port: src_port.to_be_bytes(),
+            dest_port: dest_port.to_be_bytes(),
+            len: 8u16.to_be_bytes(),
+            checksum: [0, 0],
+        }
+    }
+
     pub fn destination_port(&self) -> Port {
         Port::UDP(self.destination_port_raw())
     }
@@ -94,7 +105,33 @@ impl Into<Vec<u8>> for UdpHeader {
 }
 
 impl Wrap<UdpHeader> for Packet {
-    fn wrap(self, header: UdpHeader, id: PacketId) -> Self {
+    fn wrap(self, mut header: UdpHeader, id: PacketId) -> Self {
+        let payload_len = self.size().as_bytes() as usize;
+        let len = u16::try_from(UdpHeader::LEN + payload_len)
+            .expect("udp datagram does not fit in the 16-bit length field");
+        header.len = len.to_be_bytes();
+
+        // Internet checksum (RFC 1071) over the header, with the checksum
+        // field counted as zero, followed by the payload. The IP pseudo-header
+        // is not included, since the header does not know the IP addresses.
+        let mut bytes = [header.source_port, header.dest_port, header.len, [0, 0]]
+            .into_iter()
+            .flatten()
+            .chain(self.bytes());
+        let mut sum: u32 = 0;
+        while let Some(hi) = bytes.next() {
+            let lo = bytes.next().unwrap_or(0);
+            sum += u16::from_be_bytes([hi, lo]) as u32;
+        }
+        while sum >> 16 != 0 {
+            sum = (sum & 0xffff) + (sum >> 16);
+        }
+        // An all-zero result is sent as all-ones, because 0 means "no checksum".
+        header.checksum = match !(sum as u16) {
+            0 => [0xff, 0xff],
+            c => c.to_be_bytes(),
+        };
+
         Self {
             header: Header::UDP(header),
             data: PacketData::Packet(Box::new(self)),

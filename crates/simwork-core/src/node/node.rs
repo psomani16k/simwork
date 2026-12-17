@@ -1,19 +1,18 @@
 use std::{collections::HashMap, vec};
 
 use crate::{
-    device::id::DeviceId,
-    event::{
-        EventType,
-        device_events::DeviceEvent,
-        node_events::{DeviceToNode, NodeEvent, NodeOutput, NodeToSelf, SocketToNode},
-        socket_events::SocketEvent,
+    context::{SimCtx, node::NodeCtx},
+    device::{events::DeviceEvent, id::DeviceId},
+    event::EventType,
+    node::{
+        events::{DeviceToNode, NodeEvent, NodeOutput, NodeToSelf, SocketToNode},
+        id::NodeId,
+        interface::NodeImpl,
     },
-    node::{id::NodeId, interface::NodeImpl},
-    sim::ctx::SimCtx,
-    socket::id::SocketId,
+    socket::{events::SocketEvent, id::SocketId},
 };
 use simwork_util::{
-    address::{IpAddress, MacAddress, Port},
+    address::{MacAddress, Port},
     duration::Duration,
     time::SimTime,
 };
@@ -54,7 +53,7 @@ impl Node {
                         EventType::ToDevice(device_id, DeviceEvent::FromNode(node_to_device))
                     }
                 };
-                Some((ctx.now + delay, event))
+                Some((ctx.now() + delay, event))
             })
             .collect();
         events
@@ -65,6 +64,7 @@ impl Node {
         ctx: &SimCtx,
         event: NodeToSelf,
     ) -> Vec<(Duration, NodeOutput)> {
+        let node_ctx: NodeCtx = ctx.view(self.id);
         match event {}
         vec![]
     }
@@ -74,10 +74,11 @@ impl Node {
         ctx: &SimCtx,
         event: SocketToNode,
     ) -> Vec<(Duration, NodeOutput)> {
+        let node_ctx: NodeCtx = ctx.view(self.id);
         match event {
-            SocketToNode::Send(packet, dst_ip) => {
-                self.node_impl.on_packet_from_socket(ctx, packet, dst_ip)
-            }
+            SocketToNode::Send(packet, dst_ip) => self
+                .node_impl
+                .on_packet_from_socket(&node_ctx, packet, dst_ip),
         }
     }
 
@@ -86,20 +87,9 @@ impl Node {
         ctx: &SimCtx,
         event: DeviceToNode,
     ) -> Vec<(Duration, NodeOutput)> {
+        let node_ctx: NodeCtx = ctx.view(self.id);
         match event {
-            DeviceToNode::Data(packet) => self.node_impl.on_packet_from_device(ctx, packet),
+            DeviceToNode::Data(packet) => self.node_impl.on_packet_from_device(&node_ctx, packet),
         }
     }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
-struct SocketData {
-    pub id: SocketId,
-    pub port: Port,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
-struct DeviceData {
-    pub id: DeviceId,
-    pub ip_addr: IpAddress,
 }

@@ -1,10 +1,9 @@
 use crate::queue::{PacketQueue, PopReceipt};
 use simwork_core::{
-    device::{ctx::DeviceCtx, interface::DeviceImpl},
-    event::{
-        channel_events::DeviceToChannel, device_events::DeviceOutput, node_events::DeviceToNode,
-    },
-    node::protocol_key::NodeProtocolKey,
+    channel::events::DeviceToChannel,
+    context::device::DevCtx,
+    device::{events::DeviceOutput, interface::DeviceImpl},
+    node::{events::DeviceToNode, protocols::NodeProtocols},
 };
 use simwork_packet::{
     Packet, Wrap,
@@ -28,14 +27,15 @@ pub struct EthernetDevice {
 impl DeviceImpl for EthernetDevice {
     fn on_packet_from_node(
         &mut self,
-        ctx: &DeviceCtx,
+        ctx: &DevCtx,
         packet: Packet,
-        protocol: NodeProtocolKey,
+        protocol: NodeProtocols,
         dest_mac: MacAddress,
     ) -> Vec<(Duration, DeviceOutput)> {
+        todo!();
         let source_mac = ctx.mac_addr;
         let header = EthernetHeader::new(source_mac, dest_mac, protocol.into());
-        let frame = packet.wrap(header, ctx.sim_ctx.id_generator.next());
+        let frame = packet.wrap(header, ctx.next_id());
         self.packet_queue.push(frame);
         if self.in_flight.is_some() {
             return vec![];
@@ -45,9 +45,10 @@ impl DeviceImpl for EthernetDevice {
 
     fn on_packet_from_channel(
         &mut self,
-        ctx: &DeviceCtx,
+        ctx: &DevCtx,
         packet: Packet,
     ) -> Vec<(Duration, DeviceOutput)> {
+        todo!();
         if !(crc32(&packet) == CRC32_CHECK) {
             return vec![];
         }
@@ -69,7 +70,7 @@ impl DeviceImpl for EthernetDevice {
         )]
     }
 
-    fn on_channel_free(&mut self, _ctx: &DeviceCtx) -> Vec<(Duration, DeviceOutput)> {
+    fn on_channel_free(&mut self, _ctx: &DevCtx) -> Vec<(Duration, DeviceOutput)> {
         if let Some(receipt) = self.in_flight.take() {
             self.packet_queue.commit(receipt);
         }
@@ -78,7 +79,7 @@ impl DeviceImpl for EthernetDevice {
 
     fn on_channel_busy(
         &mut self,
-        _ctx: &DeviceCtx,
+        _ctx: &DevCtx,
         returned_packet: Packet,
     ) -> Vec<(Duration, DeviceOutput)> {
         let receipt = self

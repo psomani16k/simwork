@@ -4,7 +4,7 @@ use std::cell::Cell;
 pub struct IdGenerator(Cell<u64>);
 
 impl IdGenerator {
-    pub fn get_id(&self) -> u64 {
+    fn get_id(&self) -> u64 {
         let id = self.0.get();
         self.0.set(id + 1);
         id
@@ -18,5 +18,14 @@ impl IdGenerator {
 
     pub fn new() -> Self {
         Default::default()
+    }
+}
+
+#[derive(Debug, Clone, Copy, Hash, PartialEq, Eq, PartialOrd, Ord)]
+pub struct CallbackId(u64);
+
+impl From<u64> for CallbackId {
+    fn from(value: u64) -> Self {
+        Self(value)
     }
 }

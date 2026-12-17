@@ -1,20 +1,9 @@
-pub mod application_events;
-pub mod channel_events;
-pub mod device_events;
-pub mod entity;
-pub mod node_events;
-pub mod socket_events;
-
 use crate::{
-    application::id::ApplicationId,
-    channel::id::ChannelId,
-    device::id::DeviceId,
-    event::{
-        application_events::ApplicationEvent, channel_events::ChannelEvent,
-        device_events::DeviceEvent, node_events::NodeEvent, socket_events::SocketEvent,
-    },
-    node::id::NodeId,
-    socket::id::SocketId,
+    application::{events::ApplicationEvent, id::ApplicationId},
+    channel::{events::ChannelEvent, id::ChannelId},
+    device::{events::DeviceEvent, id::DeviceId},
+    node::{events::NodeEvent, id::NodeId},
+    socket::{events::SocketEvent, id::SocketId},
 };
 use simwork_util::time::SimTime;
 
