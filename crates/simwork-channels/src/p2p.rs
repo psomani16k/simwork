@@ -22,7 +22,7 @@ pub struct P2PDuplexChannel {
 impl ChannelImpl for P2PDuplexChannel {
     fn on_packet_from_device(
         &mut self,
-        ctx: &ChanCtx,
+        ctx: &mut ChanCtx,
         source: MacAddress,
         packet: Packet,
     ) -> Vec<(Duration, ChannelOutput)> {
@@ -77,7 +77,7 @@ pub struct P2PSimplexChannel {
 impl ChannelImpl for P2PSimplexChannel {
     fn on_packet_from_device(
         &mut self,
-        ctx: &ChanCtx,
+        ctx: &mut ChanCtx,
         source: MacAddress,
         packet: Packet,
     ) -> Vec<(Duration, ChannelOutput)> {

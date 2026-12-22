@@ -7,7 +7,7 @@ pub struct Ipv6Node {}
 impl Ipv6Node {
     pub fn on_packet_from_socket(
         &mut self,
-        ctx: &NodeCtx,
+        ctx: &mut NodeCtx,
         packet: Packet,
         dest_ip: Ipv6Address,
     ) -> Vec<(Duration, NodeOutput)> {
@@ -16,7 +16,7 @@ impl Ipv6Node {
 
     pub fn on_packet_from_device(
         &mut self,
-        ctx: &NodeCtx,
+        ctx: &mut NodeCtx,
         packet: Packet,
     ) -> Vec<(Duration, NodeOutput)> {
         todo!()

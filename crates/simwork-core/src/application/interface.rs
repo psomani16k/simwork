@@ -1,51 +1,80 @@
 use crate::{
-    application::events::{ApplicationOutput, ConnectionHandle, ConnectionStatus, SocketError},
+    application::{
+        events::{ApplicationOutput, SocketToApplicationErr},
+        handles::ConnectionHandle,
+    },
     context::application::AppCtx,
+    socket::handles::{BindHandle, Bound},
 };
-use simwork_util::{duration::Duration, id::CallbackId, size::Size};
+use simwork_util::{address::Endpoint, duration::Duration, id::CallbackId, size::Size};
 
 pub trait ApplicationImpl {
-    /// called when the application is started
-    fn on_start(&mut self, ctx: &AppCtx) -> Vec<(Duration, ApplicationOutput)>;
+    fn on_start(&mut self, ctx: &mut AppCtx) -> Vec<(Duration, ApplicationOutput)>;
 
-    /// Socket layer requesting for more data if available
-    fn on_sendable(
-        &mut self,
-        ctx: &AppCtx,
-        handle: ConnectionHandle,
-        buf: &mut [u8],
-    ) -> (Duration, Size);
-
-    /// Errors thrown by socket arrive here
-    fn on_socket_error(
-        &mut self,
-        ctx: &AppCtx,
-        handle: ConnectionHandle,
-        err: SocketError,
-    ) -> Vec<(Duration, ApplicationOutput)>;
-
-    /// Called when there is an update from the socket regarding the connection status
-    fn on_connection_status_update(
-        &mut self,
-        ctx: &AppCtx,
-        handle: ConnectionHandle,
-        status: ConnectionStatus,
-    ) -> Vec<(Duration, ApplicationOutput)>;
-
-    /// Called when socket has data to give to the application
-    fn on_receive(
-        &mut self,
-        ctx: &AppCtx,
-        handle: ConnectionHandle,
-        data: Vec<u8>,
-    ) -> Vec<(Duration, ApplicationOutput)>;
-
-    /// called when the application is to be stopped
-    fn on_stop(&mut self, ctx: &AppCtx) -> Vec<(Duration, ApplicationOutput)>;
+    fn on_stop(&mut self, ctx: &mut AppCtx) -> Vec<(Duration, ApplicationOutput)>;
 
     fn on_callback(
         &mut self,
-        ctx: &AppCtx,
+        ctx: &mut AppCtx,
         callback_id: CallbackId,
+    ) -> Vec<(Duration, ApplicationOutput)>;
+
+    fn on_bound(
+        &mut self,
+        ctx: &mut AppCtx,
+        bind: BindHandle<Bound>,
+        local: Endpoint,
+    ) -> Vec<(Duration, ApplicationOutput)>;
+
+    fn on_connected(
+        &mut self,
+        ctx: &mut AppCtx,
+        bind: BindHandle<Bound>,
+        conn: ConnectionHandle,
+        remote: Endpoint,
+    ) -> Vec<(Duration, ApplicationOutput)>;
+
+    fn on_accepted(
+        &mut self,
+        ctx: &mut AppCtx,
+        bind: BindHandle<Bound>,
+        conn: ConnectionHandle,
+        remote: Endpoint,
+    ) -> Vec<(Duration, ApplicationOutput)>;
+
+    /// `conn` is dead once this returns
+    fn on_disconnected(
+        &mut self,
+        ctx: &mut AppCtx,
+        conn: ConnectionHandle,
+    ) -> Vec<(Duration, ApplicationOutput)>;
+
+    /// fill `buf` and return how much was written; zero sends nothing
+    fn on_sendable(
+        &mut self,
+        ctx: &mut AppCtx,
+        conn: ConnectionHandle,
+        buf: &mut [u8],
+    ) -> (Duration, Size);
+
+    fn on_receive(
+        &mut self,
+        ctx: &mut AppCtx,
+        conn: ConnectionHandle,
+        data: Vec<u8>,
+    ) -> Vec<(Duration, ApplicationOutput)>;
+
+    fn on_receive_from(
+        &mut self,
+        ctx: &mut AppCtx,
+        bind: BindHandle<Bound>,
+        from: Endpoint,
+        data: Vec<u8>,
+    ) -> Vec<(Duration, ApplicationOutput)>;
+
+    fn on_socket_error(
+        &mut self,
+        ctx: &mut AppCtx,
+        err: SocketToApplicationErr,
     ) -> Vec<(Duration, ApplicationOutput)>;
 }

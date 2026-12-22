@@ -1,3 +1,4 @@
+use simwork_util::protocols::SocketProtocol;
 use std::{collections::HashMap, vec};
 
 use crate::{
@@ -11,15 +12,11 @@ use crate::{
     },
     socket::{events::SocketEvent, id::SocketId},
 };
-use simwork_util::{
-    address::{MacAddress, Port},
-    duration::Duration,
-    time::SimTime,
-};
+use simwork_util::{address::MacAddress, duration::Duration, time::SimTime};
 
 pub struct Node {
     id: NodeId,
-    sockets: HashMap<Port, SocketId>,
+    sockets: HashMap<SocketProtocol, SocketId>,
     devices: HashMap<MacAddress, DeviceId>,
 
     node_impl: Box<dyn NodeImpl>,
@@ -30,7 +27,11 @@ impl Node {
         self.id
     }
 
-    pub fn handle_event(&mut self, ctx: &SimCtx, event: NodeEvent) -> Vec<(SimTime, EventType)> {
+    pub fn handle_event(
+        &mut self,
+        ctx: &mut SimCtx,
+        event: NodeEvent,
+    ) -> Vec<(SimTime, EventType)> {
         let event_data = match event {
             NodeEvent::FromSelf(from_self) => self.handle_event_from_self(ctx, from_self),
             NodeEvent::FromSocket(from_socket) => self.handle_event_from_socket(ctx, from_socket),
@@ -44,9 +45,12 @@ impl Node {
                     NodeOutput::ToSelf(node_to_self) => {
                         EventType::ToNode(self.id, NodeEvent::FromSelf(node_to_self))
                     }
-                    NodeOutput::ToSocket(node_to_socket, port) => {
-                        let socket_id = *self.sockets.get(&port)?;
-                        EventType::ToSocket(socket_id, SocketEvent::FromNode(node_to_socket))
+                    NodeOutput::ToSocket(node_to_socket, protocol) => {
+                        let socket_id = *self.sockets.get(&protocol)?;
+                        EventType::ToSocket(
+                            socket_id,
+                            SocketEvent::FromNode(self.id, node_to_socket),
+                        )
                     }
                     NodeOutput::ToDevice(node_to_device, mac) => {
                         let device_id = *self.devices.get(&mac)?;
@@ -61,35 +65,38 @@ impl Node {
 
     fn handle_event_from_self(
         &mut self,
-        ctx: &SimCtx,
+        ctx: &mut SimCtx,
         event: NodeToSelf,
     ) -> Vec<(Duration, NodeOutput)> {
         let node_ctx: NodeCtx = ctx.view(self.id);
         match event {}
-        vec![]
     }
 
     fn handle_event_from_socket(
         &mut self,
-        ctx: &SimCtx,
+        ctx: &mut SimCtx,
         event: SocketToNode,
     ) -> Vec<(Duration, NodeOutput)> {
-        let node_ctx: NodeCtx = ctx.view(self.id);
+        let mut node_ctx: NodeCtx = ctx.view(self.id);
         match event {
-            SocketToNode::Send(packet, dst_ip) => self
-                .node_impl
-                .on_packet_from_socket(&node_ctx, packet, dst_ip),
+            SocketToNode::Send(packet, dst_ip) => {
+                self.node_impl
+                    .on_packet_from_socket(&mut node_ctx, packet, dst_ip)
+            }
+            SocketToNode::Error(err) => todo!(),
         }
     }
 
     fn handle_event_from_device(
         &mut self,
-        ctx: &SimCtx,
+        ctx: &mut SimCtx,
         event: DeviceToNode,
     ) -> Vec<(Duration, NodeOutput)> {
-        let node_ctx: NodeCtx = ctx.view(self.id);
+        let mut node_ctx: NodeCtx = ctx.view(self.id);
         match event {
-            DeviceToNode::Data(packet) => self.node_impl.on_packet_from_device(&node_ctx, packet),
+            DeviceToNode::Data(packet) => {
+                self.node_impl.on_packet_from_device(&mut node_ctx, packet)
+            }
         }
     }
 }

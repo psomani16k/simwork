@@ -95,7 +95,7 @@ impl SizeOf for Ipv4Header {
 impl Wrap<Ipv4Header> for Packet {
     fn wrap(self, header: Ipv4Header, id: PacketId) -> Self {
         Self {
-            header: Header::IPv4(header),
+            header: Header::Ipv4(header),
             data: PacketData::Packet(Box::new(self)),
             trailer: Trailer::None,
             id,

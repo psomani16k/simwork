@@ -19,7 +19,7 @@ pub struct DemuxNode {
 impl NodeImpl for DemuxNode {
     fn on_packet_from_socket(
         &mut self,
-        ctx: &NodeCtx,
+        ctx: &mut NodeCtx,
         packet: Packet,
         dest_ip: IpAddress,
     ) -> Vec<(Duration, NodeOutput)> {
@@ -43,25 +43,25 @@ impl NodeImpl for DemuxNode {
 
     fn on_packet_from_device(
         &mut self,
-        ctx: &NodeCtx,
+        ctx: &mut NodeCtx,
         packet: Packet,
     ) -> Vec<(Duration, NodeOutput)> {
         match packet.peek_header() {
-            Header::IPv4(_) => {
+            Header::Ipv4(_) => {
                 if let Some(ipv4_impl) = self.ipv4_router.as_mut() {
                     ipv4_impl.on_packet_from_device(ctx, packet)
                 } else {
                     vec![]
                 }
             }
-            Header::IPv6(_) => {
+            Header::Iv6(_) => {
                 if let Some(ipv6_impl) = self.ipv6_router.as_mut() {
                     ipv6_impl.on_packet_from_device(ctx, packet)
                 } else {
                     vec![]
                 }
             }
-            Header::ARP(_) => {
+            Header::Arp(_) => {
                 if let Some(arp_node) = self.arp_node.as_mut() {
                     arp_node.on_packet_from_device(ctx, packet)
                 } else {
@@ -74,10 +74,10 @@ impl NodeImpl for DemuxNode {
             Header::RawData => {
                 vec![]
             }
-            Header::TCP(_) => {
+            Header::Tcp(_) => {
                 vec![]
             }
-            Header::UDP(_) => {
+            Header::Udp(_) => {
                 vec![]
             }
         }

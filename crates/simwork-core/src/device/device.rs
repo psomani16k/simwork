@@ -21,7 +21,11 @@ pub struct Device {
 }
 
 impl Device {
-    pub fn handle_event(&mut self, ctx: &SimCtx, event: DeviceEvent) -> Vec<(SimTime, EventType)> {
+    pub fn handle_event(
+        &mut self,
+        ctx: &mut SimCtx,
+        event: DeviceEvent,
+    ) -> Vec<(SimTime, EventType)> {
         let event_data = match event {
             DeviceEvent::FromSelf(from_self) => self.handle_event_from_self(ctx, from_self),
             DeviceEvent::FromNode(from_node) => self.handle_event_from_node(ctx, from_node),
@@ -52,7 +56,7 @@ impl Device {
 
     fn handle_event_from_self(
         &mut self,
-        ctx: &SimCtx,
+        ctx: &mut SimCtx,
         event: DeviceToSelf,
     ) -> Vec<(Duration, DeviceOutput)> {
         let dev_ctx: DevCtx = ctx.view(self.id);
@@ -61,31 +65,32 @@ impl Device {
 
     fn handle_event_from_node(
         &mut self,
-        ctx: &SimCtx,
+        ctx: &mut SimCtx,
         event: NodeToDevice,
     ) -> Vec<(Duration, DeviceOutput)> {
-        let dev_ctx: DevCtx = ctx.view(self.id);
+        let mut dev_ctx: DevCtx = ctx.view(self.id);
         match event {
-            NodeToDevice::Send(packet, protocol, dest_mac) => self
-                .device_impl
-                .on_packet_from_node(&dev_ctx, packet, protocol, dest_mac),
+            NodeToDevice::Send(packet, protocol, dest_mac) => {
+                self.device_impl
+                    .on_packet_from_node(&mut dev_ctx, packet, protocol, dest_mac)
+            }
         }
     }
 
     fn handle_event_from_channel(
         &mut self,
-        ctx: &SimCtx,
+        ctx: &mut SimCtx,
         event: ChannelToDevice,
     ) -> Vec<(Duration, DeviceOutput)> {
-        let dev_ctx: DevCtx = ctx.view(self.id);
+        let mut dev_ctx: DevCtx = ctx.view(self.id);
         match event {
-            ChannelToDevice::Data(packet) => {
-                self.device_impl.on_packet_from_channel(&dev_ctx, packet)
-            }
-            ChannelToDevice::ReadyToTransmit => self.device_impl.on_channel_free(&dev_ctx),
-            ChannelToDevice::ChannelBusy(returned_packet) => {
-                self.device_impl.on_channel_busy(&dev_ctx, returned_packet)
-            }
+            ChannelToDevice::Data(packet) => self
+                .device_impl
+                .on_packet_from_channel(&mut dev_ctx, packet),
+            ChannelToDevice::ReadyToTransmit => self.device_impl.on_channel_free(&mut dev_ctx),
+            ChannelToDevice::ChannelBusy(returned_packet) => self
+                .device_impl
+                .on_channel_busy(&mut dev_ctx, returned_packet),
         }
     }
 }

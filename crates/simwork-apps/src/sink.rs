@@ -1,74 +1,130 @@
 use simwork_core::{
     application::{
-        events::{ApplicationOutput, ConnectionHandle, ConnectionStatus, SocketError},
+        events::{ApplicationOutput, SocketToApplicationErr},
+        handles::ConnectionHandle,
         interface::ApplicationImpl,
     },
     context::application::AppCtx,
-    socket::events::ApplicationToSocket,
+    socket::{
+        events::ApplicationToSocket,
+        handles::{BindHandle, Bound, Unbound},
+    },
 };
+use simwork_util::protocols::SocketProtocol;
 use simwork_util::{address::Endpoint, duration::Duration, id::CallbackId, size::Size};
 
 pub struct SinkApplication {
+    bind: Option<BindHandle<Bound>>,
     received: Size,
     sink: Endpoint,
 }
 
 impl ApplicationImpl for SinkApplication {
-    fn on_start(&mut self, _ctx: &AppCtx) -> Vec<(Duration, ApplicationOutput)> {
+    fn on_start(&mut self, ctx: &mut AppCtx) -> Vec<(Duration, ApplicationOutput)> {
+        let bind: BindHandle<Unbound> = ctx.next_id();
         vec![(
             Duration::ZERO,
-            ApplicationOutput::ToSocket(ApplicationToSocket::Bind(self.sink)),
+            ApplicationOutput::ToSocket(ApplicationToSocket::Bind(bind, self.sink)),
         )]
+    }
+
+    fn on_stop(&mut self, _ctx: &mut AppCtx) -> Vec<(Duration, ApplicationOutput)> {
+        match self.bind.take() {
+            Some(bind) => vec![(
+                Duration::ZERO,
+                ApplicationOutput::ToSocket(ApplicationToSocket::Unbind(bind)),
+            )],
+            None => vec![],
+        }
+    }
+
+    fn on_callback(
+        &mut self,
+        _ctx: &mut AppCtx,
+        _callback_id: CallbackId,
+    ) -> Vec<(Duration, ApplicationOutput)> {
+        vec![]
+    }
+
+    fn on_bound(
+        &mut self,
+        _ctx: &mut AppCtx,
+        bind: BindHandle<Bound>,
+        local: Endpoint,
+    ) -> Vec<(Duration, ApplicationOutput)> {
+        self.bind = Some(bind);
+        // UDP has no listen; datagrams arrive via `on_receive_from`
+        match SocketProtocol::from(local) {
+            SocketProtocol::Tcp => vec![(
+                Duration::ZERO,
+                ApplicationOutput::ToSocket(ApplicationToSocket::Listen(bind)),
+            )],
+            SocketProtocol::Udp => vec![],
+        }
+    }
+
+    fn on_connected(
+        &mut self,
+        _ctx: &mut AppCtx,
+        _bind: BindHandle<Bound>,
+        _conn: ConnectionHandle,
+        _remote: Endpoint,
+    ) -> Vec<(Duration, ApplicationOutput)> {
+        vec![]
+    }
+
+    fn on_accepted(
+        &mut self,
+        _ctx: &mut AppCtx,
+        _bind: BindHandle<Bound>,
+        _conn: ConnectionHandle,
+        _remote: Endpoint,
+    ) -> Vec<(Duration, ApplicationOutput)> {
+        vec![]
+    }
+
+    fn on_disconnected(
+        &mut self,
+        _ctx: &mut AppCtx,
+        _conn: ConnectionHandle,
+    ) -> Vec<(Duration, ApplicationOutput)> {
+        vec![]
     }
 
     fn on_sendable(
         &mut self,
-        _ctx: &AppCtx,
-        _handle: ConnectionHandle,
+        _ctx: &mut AppCtx,
+        _conn: ConnectionHandle,
         _buf: &mut [u8],
     ) -> (Duration, Size) {
         (Duration::ZERO, Size::ZERO)
     }
 
-    fn on_socket_error(
-        &mut self,
-        _ctx: &AppCtx,
-        _handle: ConnectionHandle,
-        _err: SocketError,
-    ) -> Vec<(Duration, ApplicationOutput)> {
-        vec![]
-    }
-
-    fn on_connection_status_update(
-        &mut self,
-        _ctx: &AppCtx,
-        _handle: ConnectionHandle,
-        _status: ConnectionStatus,
-    ) -> Vec<(Duration, ApplicationOutput)> {
-        vec![]
-    }
-
     fn on_receive(
         &mut self,
-        _ctx: &AppCtx,
-        _handle: ConnectionHandle,
+        _ctx: &mut AppCtx,
+        _conn: ConnectionHandle,
         data: Vec<u8>,
     ) -> Vec<(Duration, ApplicationOutput)> {
         self.received += Size::from_bytes(data.len() as u32);
         vec![]
     }
 
-    fn on_stop(&mut self, _ctx: &AppCtx) -> Vec<(Duration, ApplicationOutput)> {
-        vec![(
-            Duration::ZERO,
-            ApplicationOutput::ToSocket(ApplicationToSocket::Unbind(self.sink)),
-        )]
+    fn on_receive_from(
+        &mut self,
+        _ctx: &mut AppCtx,
+        _bind: BindHandle<Bound>,
+        _from: Endpoint,
+        data: Vec<u8>,
+    ) -> Vec<(Duration, ApplicationOutput)> {
+        self.received += Size::from_bytes(data.len() as u32);
+        vec![]
     }
 
-    fn on_callback(
+    fn on_socket_error(
         &mut self,
-        _ctx: &AppCtx,
-        _callback_id: CallbackId,
+        _ctx: &mut AppCtx,
+        _err: SocketToApplicationErr,
     ) -> Vec<(Duration, ApplicationOutput)> {
         vec![]
     }

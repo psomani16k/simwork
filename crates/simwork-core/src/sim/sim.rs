@@ -67,22 +67,22 @@ impl Sim {
             }
             EventType::ToSocket(socket_id, event) => {
                 let socket = self.sockets.get_mut(&socket_id).expect("Exists");
-                let new_events = socket.handle_event(&self.ctx, event);
+                let new_events = socket.handle_event(&mut self.ctx, event);
                 let _ = self.schedule_raw_events(new_events);
             }
             EventType::ToNode(node_id, event) => {
                 let node = self.nodes.get_mut(&node_id).expect("Exists");
-                let new_events = node.handle_event(&self.ctx, event);
+                let new_events = node.handle_event(&mut self.ctx, event);
                 let _ = self.schedule_raw_events(new_events);
             }
             EventType::ToDevice(device_id, event) => {
                 let device = self.devices.get_mut(&device_id).expect("Exists");
-                let new_events = device.handle_event(&self.ctx, event);
+                let new_events = device.handle_event(&mut self.ctx, event);
                 let _ = self.schedule_raw_events(new_events);
             }
             EventType::ToChannel(channel_id, event) => {
                 let channel = self.channels.get_mut(&channel_id).expect("Exists");
-                let new_events = channel.handle_event(&self.ctx, event);
+                let new_events = channel.handle_event(&mut self.ctx, event);
                 let _ = self.schedule_raw_events(new_events);
             }
         }

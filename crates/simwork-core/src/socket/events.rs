@@ -1,29 +1,39 @@
 use crate::{
-    application::events::{ConnectionHandle, SocketToApplication},
-    node::events::SocketToNode,
+    application::{events::SocketToApplication, handles::ConnectionHandle, id::ApplicationId},
+    node::{events::SocketToNode, id::NodeId},
+    socket::handles::{BindHandle, Bound, Unbound},
 };
 use simwork_packet::Packet;
-use simwork_util::address::{Endpoint, IpAddress};
+use simwork_util::{
+    address::{Endpoint, IpAddress},
+    id::CallbackId,
+    size::Size,
+};
 
 /// Everything that can be delivered to a socket, grouped by who sent it.
 pub enum SocketEvent {
     FromSelf(SocketToSelf),
-    FromApplication(ApplicationToSocket),
-    FromNode(NodeToSocket),
+    FromApplication(ApplicationId, ApplicationToSocket),
+    FromNode(NodeId, NodeToSocket),
 }
 
-pub enum SocketToSelf {}
+pub enum SocketToSelf {
+    Callback(CallbackId),
+}
 
 pub enum ApplicationToSocket {
-    Connect(Endpoint),
-    /// Closes one connection; socket must reply with `Disconnected` for it
+    /// socket()+bind(); `None` picks an ephemeral port
+    Bind(BindHandle<Unbound>, Endpoint),
+    /// listens for incoming connections
+    Listen(BindHandle<Bound>),
+    /// connect to a remote endpoint
+    Connect(BindHandle<Bound>, Endpoint),
+    /// send data to a connection handle
+    Send(ConnectionHandle, Vec<u8>),
+    /// socket must reply `Disconnected`
     Close(ConnectionHandle),
-    Bind(Endpoint),
-    /// Closes all connections on the endpoint; socket must reply `Disconnected` for each
-    Unbind(Endpoint),
-    /// (local, remote)
-    BindAndConnect(Endpoint, Endpoint),
-    Send(Vec<u8>, ConnectionHandle),
+    /// socket must reply `Disconnected` for each connection
+    Unbind(BindHandle<Bound>),
 }
 
 pub enum NodeToSocket {

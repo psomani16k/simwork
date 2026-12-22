@@ -1,20 +1,22 @@
+use simwork_util::protocols::SocketProtocol;
 use std::collections::HashMap;
 
 use crate::{
     application::{
         events::{
-            ApplicationEvent, ApplicationOutput, ApplicationToSelf, ConnectionStatus,
-            SimToApplication, SocketToApplication,
+            ApplicationEvent, ApplicationOutput, ApplicationToSelf, SimToApplication,
+            SocketToApplication,
         },
+        handles::ConnectionHandle,
         id::ApplicationId,
         interface::ApplicationImpl,
     },
-    context::{SimCtx, application::AppCtx},
+    context::{application::AppCtx, sim::SimCtx},
     event::EventType,
     socket::{
         events::{ApplicationToSocket, SocketEvent},
+        handles::BindId,
         id::SocketId,
-        protocols::SocketProtocol,
     },
 };
 use simwork_util::{duration::Duration, time::SimTime};
@@ -22,6 +24,8 @@ use simwork_util::{duration::Duration, time::SimTime};
 pub struct Application {
     id: ApplicationId,
     socket: HashMap<SocketProtocol, SocketId>,
+    socket_by_binds: HashMap<BindId, SocketId>,
+    binds_by_connection: HashMap<ConnectionHandle, BindId>,
 
     application_impl: Box<dyn ApplicationImpl>,
 }
@@ -32,80 +36,65 @@ impl Application {
         ctx: &mut SimCtx,
         event: ApplicationEvent,
     ) -> Vec<(SimTime, EventType)> {
-        // bookkeeping needs &mut; the impl only ever gets a read-only AppCtx
-        let mut disconnected = None;
-        if let ApplicationEvent::FromSocket(
-            socket_id,
-            SocketToApplication::ConnectionStatus(handle, status, local, remote),
-        ) = &event
-        {
-            match *status {
-                ConnectionStatus::Connected => {
-                    // before the impl runs, so it can Send/Close on it right away
-                    ctx.register_connection_handle(self.id, *handle, *socket_id, *local, *remote)
+        // send incoming requests to `application_impl` and get the subsequent events
+        let output_events = {
+            // the view must end before the loop below mutates ctx
+            let mut app_ctx: AppCtx = ctx.view(self.id);
+            match event {
+                ApplicationEvent::FromSim(event) => self.handle_event_from_sim(&mut app_ctx, event),
+                ApplicationEvent::FromSocket(_, event) => {
+                    self.handle_event_from_socket(&mut app_ctx, event)
                 }
-                ConnectionStatus::Disconnected => disconnected = Some(*handle),
-            }
-        }
-
-        let events = self.dispatch(ctx, event);
-
-        // after routing, since outputs may still use the handle
-        if let Some(handle) = disconnected {
-            ctx.unregister_connection_handle(handle);
-        }
-        events
-    }
-
-    /// Runs the impl for `event` and turns its outputs into sim events.
-    fn dispatch(&mut self, ctx: &SimCtx, event: ApplicationEvent) -> Vec<(SimTime, EventType)> {
-        let app_ctx: AppCtx = ctx.view(self.id);
-        let event_data = match event {
-            ApplicationEvent::FromSim(event) => self.handle_event_from_sim(&app_ctx, event),
-            ApplicationEvent::FromSocket(sock_id, event) => {
-                self.handle_event_from_socket(&app_ctx, event)
-            }
-            ApplicationEvent::FromSelf(event) => {
-                self.handle_event_from_application(&app_ctx, event)
+                ApplicationEvent::FromSelf(event) => {
+                    self.handle_event_from_application(&mut app_ctx, event)
+                }
             }
         };
 
-        let events = event_data
-            .into_iter()
-            .map(|(delay, data)| -> (SimTime, EventType) {
-                let ts = ctx.now() + delay;
-                let event = match data {
-                    ApplicationOutput::ToSocket(socket_event) => {
-                        let sock = match &socket_event {
-                            ApplicationToSocket::Close(handle)
-                            | ApplicationToSocket::Send(_, handle) => {
-                                app_ctx.socket_id_for_handle(*handle)
-                            }
-                            ApplicationToSocket::Connect(endpoint)
-                            | ApplicationToSocket::Bind(endpoint)
-                            | ApplicationToSocket::Unbind(endpoint)
-                            | ApplicationToSocket::BindAndConnect(endpoint, _) => {
-                                self.socket.get(&SocketProtocol::from(*endpoint)).copied()
-                            }
-                        };
-                        let sock = sock.expect(
-                            "Socket id should exist for a given connection handle/endpoint",
-                        );
-                        EventType::ToSocket(sock, SocketEvent::FromApplication(socket_event))
-                    }
-                    ApplicationOutput::ToSelf(self_event) => {
-                        EventType::ToApplication(self.id, ApplicationEvent::FromSelf(self_event))
-                    }
-                };
-                (ts, event)
-            })
-            .collect();
+        // in order, so a `Bind` is registered before later outputs use its handle
+        let mut events = Vec::with_capacity(output_events.len());
+        for (delay, data) in output_events {
+            let ts = ctx.now() + delay;
+            let event = match data {
+                ApplicationOutput::ToSocket(socket_event) => {
+                    let sock: &SocketId = match &socket_event {
+                        ApplicationToSocket::Bind(bind, requested) => {
+                            let protocol = SocketProtocol::from(*requested);
+                            let sock = self
+                                .socket
+                                .get(&protocol)
+                                .expect("socket type should exist for the application");
+                            self.socket_by_binds.insert(bind.id(), *sock);
+                            sock
+                        }
+                        ApplicationToSocket::Listen(bind) => {
+                            self.socket_by_binds.get(&bind.id()).expect("Exists")
+                        }
+                        ApplicationToSocket::Connect(bind, _) => {
+                            self.socket_by_binds.get(&bind.id()).expect("Exists")
+                        }
+                        ApplicationToSocket::Unbind(bind) => {
+                            &self.socket_by_binds.remove(&bind.id()).expect("Exists")
+                        }
+                        ApplicationToSocket::Send(conn, _) | ApplicationToSocket::Close(conn) => {
+                            let bind_id = self.binds_by_connection.get(conn).expect("Exists");
+                            self.socket_by_binds.get(bind_id).expect("Exists")
+                        }
+                    };
+                    EventType::ToSocket(*sock, SocketEvent::FromApplication(self.id, socket_event))
+                }
+                ApplicationOutput::ToSelf(self_event) => {
+                    EventType::ToApplication(self.id, ApplicationEvent::FromSelf(self_event))
+                }
+            };
+            events.push((ts, event));
+        }
         events
     }
 
     fn handle_event_from_application(
         &mut self,
-        app_ctx: &AppCtx,
+        app_ctx: &mut AppCtx,
         data: ApplicationToSelf,
     ) -> Vec<(Duration, ApplicationOutput)> {
         match data {
@@ -117,7 +106,7 @@ impl Application {
 
     fn handle_event_from_sim(
         &mut self,
-        app_ctx: &AppCtx,
+        app_ctx: &mut AppCtx,
         data: SimToApplication,
     ) -> Vec<(Duration, ApplicationOutput)> {
         match data {
@@ -128,19 +117,31 @@ impl Application {
 
     fn handle_event_from_socket(
         &mut self,
-        app_ctx: &AppCtx,
+        app_ctx: &mut AppCtx,
         event: SocketToApplication,
     ) -> Vec<(Duration, ApplicationOutput)> {
         match event {
-            SocketToApplication::ConnectionStatus(handle, status, _, _) => self
-                .application_impl
-                .on_connection_status_update(app_ctx, handle, status),
-            SocketToApplication::Data(handle, data) => {
-                self.application_impl.on_receive(app_ctx, handle, data)
+            SocketToApplication::Bound(bind, local) => {
+                self.application_impl.on_bound(app_ctx, bind, local)
             }
-            SocketToApplication::Error(handle, err) => {
-                self.application_impl.on_socket_error(app_ctx, handle, err)
+            SocketToApplication::Connected(bind, conn, remote) => {
+                self.binds_by_connection.insert(conn, bind.id());
+                self.application_impl
+                    .on_connected(app_ctx, bind, conn, remote)
             }
+            SocketToApplication::Accepted(bind, conn, remote) => {
+                self.binds_by_connection.insert(conn, bind.id());
+                self.application_impl
+                    .on_accepted(app_ctx, bind, conn, remote)
+            }
+            SocketToApplication::Disconnected(conn) => {
+                self.binds_by_connection.remove(&conn);
+                self.application_impl.on_disconnected(app_ctx, conn)
+            }
+            SocketToApplication::Received(conn, data) => {
+                self.application_impl.on_receive(app_ctx, conn, data)
+            }
+            SocketToApplication::Error(err) => self.application_impl.on_socket_error(app_ctx, err),
             SocketToApplication::Writable(handle, available) => {
                 let mut data: Vec<u8> = vec![0u8; available.as_bytes() as usize];
                 let (delay, filled) = self
@@ -151,7 +152,7 @@ impl Application {
                 }
                 data.truncate(filled.as_bytes() as usize);
                 let event_data =
-                    ApplicationOutput::ToSocket(ApplicationToSocket::Send(data, handle));
+                    ApplicationOutput::ToSocket(ApplicationToSocket::Send(handle, data));
                 vec![(delay, event_data)]
             }
         }

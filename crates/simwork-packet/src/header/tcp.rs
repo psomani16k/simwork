@@ -53,11 +53,11 @@ impl TcpHeader {
     const ACK: u8 = 0x10;
 
     pub fn source_port(&self) -> Port {
-        Port::TCP(u16::from_be_bytes(self.source_port))
+        Port::Tcp(u16::from_be_bytes(self.source_port))
     }
 
     pub fn destination_port(&self) -> Port {
-        Port::TCP(self.destination_port_raw())
+        Port::Tcp(self.destination_port_raw())
     }
 
     pub fn destination_port_raw(&self) -> u16 {
@@ -172,7 +172,7 @@ impl SizeOf for TcpHeader {
 impl Wrap<TcpHeader> for Packet {
     fn wrap(self, header: TcpHeader, id: PacketId) -> Self {
         Self {
-            header: Header::TCP(header),
+            header: Header::Tcp(header),
             data: PacketData::Packet(Box::new(self)),
             trailer: Trailer::None,
             id,

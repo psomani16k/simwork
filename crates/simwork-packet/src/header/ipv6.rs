@@ -99,7 +99,7 @@ impl SizeOf for Ipv6Header {
 impl Wrap<Ipv6Header> for Packet {
     fn wrap(self, header: Ipv6Header, id: PacketId) -> Self {
         Self {
-            header: Header::IPv6(header),
+            header: Header::Iv6(header),
             data: PacketData::Packet(Box::new(self)),
             trailer: Trailer::None,
             id,

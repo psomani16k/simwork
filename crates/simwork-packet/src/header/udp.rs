@@ -13,9 +13,11 @@
 
 use std::ops::{Index, IndexMut};
 
-use crate::{Packet, Wrap, data::PacketData, header::Header, id::PacketId, trailer::Trailer};
+use crate::{
+    Packet, Wrap, checksum, data::PacketData, header::Header, id::PacketId, trailer::Trailer,
+};
 use simwork_util::{
-    address::Port,
+    address::{Endpoint, IpAddress, Port},
     size::{Size, SizeOf},
 };
 
@@ -30,22 +32,68 @@ pub struct UdpHeader {
 
 impl UdpHeader {
     const LEN: usize = 8;
+    const PROTOCOL: u32 = 17;
 
-    pub fn new(src_port: u16, dest_port: u16) -> Self {
+    /// `checksum` holds the pseudo-header sum (IPs + protocol) until `wrap` completes it
+    pub fn new(src: Endpoint, dst: Endpoint) -> Self {
+        assert!(
+            src.port().is_udp() && dst.port().is_udp(),
+            "UDP header for non-UDP endpoints {src:?} -> {dst:?}"
+        );
+        assert!(
+            !src.ip().is_unspecified() && !dst.ip().is_unspecified(),
+            "UDP header needs specified IPs, got {src:?} -> {dst:?}"
+        );
         Self {
-            source_port: src_port.to_be_bytes(),
-            dest_port: dest_port.to_be_bytes(),
-            len: 8u16.to_be_bytes(),
-            checksum: [0, 0],
+            source_port: src.port().raw_port().to_be_bytes(),
+            dest_port: dst.port().raw_port().to_be_bytes(),
+            len: (Self::LEN as u16).to_be_bytes(),
+            checksum: checksum::fold(Self::pseudo_sum(src.ip(), dst.ip())).to_be_bytes(),
         }
     }
 
-    pub fn destination_port(&self) -> Port {
-        Port::UDP(self.destination_port_raw())
+    /// Pseudo-header sum minus UDP length; zero byte(s) + protocol give the same words in IPv4 and IPv6
+    fn pseudo_sum(src: IpAddress, dst: IpAddress) -> u32 {
+        match (src, dst) {
+            (IpAddress::Ipv4(s), IpAddress::Ipv4(d)) => {
+                checksum::sum(s.octets().into_iter().chain(d.octets()), Self::PROTOCOL)
+            }
+            (IpAddress::Ipv6(s), IpAddress::Ipv6(d)) => {
+                checksum::sum(s.octets().into_iter().chain(d.octets()), Self::PROTOCOL)
+            }
+            _ => panic!("UDP checksum across IP families {src:?} -> {dst:?}"),
+        }
     }
 
-    pub fn destination_port_raw(&self) -> u16 {
+    /// Pseudo-header + header + payload must sum to all-ones; checksum 0 is "none", legal on IPv4 only
+    pub fn verify(&self, src: IpAddress, dst: IpAddress, payload: &PacketData) -> bool {
+        if self.checksum == [0, 0] {
+            return matches!(src, IpAddress::Ipv4(_));
+        }
+        let seed = Self::pseudo_sum(src, dst) + u16::from_be_bytes(self.len) as u32;
+        // header is 8 bytes, so summing it apart from the payload keeps word alignment
+        let seed = checksum::sum(Into::<Vec<u8>>::into(*self), seed);
+        let total = match payload {
+            PacketData::Data(d) => checksum::sum(d.iter().copied(), seed),
+            PacketData::Packet(p) => checksum::sum(p.bytes(), seed),
+        };
+        checksum::fold(total) == 0xffff
+    }
+
+    pub fn dest_port(&self) -> Port {
+        Port::Udp(self.dest_port_raw())
+    }
+
+    pub fn src_port(&self) -> Port {
+        Port::Udp(self.src_port_raw())
+    }
+
+    pub fn dest_port_raw(&self) -> u16 {
         u16::from_be_bytes(self.dest_port)
+    }
+
+    pub fn src_port_raw(&self) -> u16 {
+        u16::from_be_bytes(self.source_port)
     }
 }
 
@@ -111,29 +159,20 @@ impl Wrap<UdpHeader> for Packet {
             .expect("udp datagram does not fit in the 16-bit length field");
         header.len = len.to_be_bytes();
 
-        // Internet checksum (RFC 1071) over the header, with the checksum
-        // field counted as zero, followed by the payload. The IP pseudo-header
-        // is not included, since the header does not know the IP addresses.
-        let mut bytes = [header.source_port, header.dest_port, header.len, [0, 0]]
+        // pseudo-header seed from `new` + its UDP length, then header (checksum as 0) + payload
+        let seed = u16::from_be_bytes(header.checksum) as u32 + len as u32;
+        let bytes = [header.source_port, header.dest_port, header.len, [0, 0]]
             .into_iter()
             .flatten()
             .chain(self.bytes());
-        let mut sum: u32 = 0;
-        while let Some(hi) = bytes.next() {
-            let lo = bytes.next().unwrap_or(0);
-            sum += u16::from_be_bytes([hi, lo]) as u32;
-        }
-        while sum >> 16 != 0 {
-            sum = (sum & 0xffff) + (sum >> 16);
-        }
         // An all-zero result is sent as all-ones, because 0 means "no checksum".
-        header.checksum = match !(sum as u16) {
+        header.checksum = match !checksum::fold(checksum::sum(bytes, seed)) {
             0 => [0xff, 0xff],
             c => c.to_be_bytes(),
         };
 
         Self {
-            header: Header::UDP(header),
+            header: Header::Udp(header),
             data: PacketData::Packet(Box::new(self)),
             trailer: Trailer::None,
             id,

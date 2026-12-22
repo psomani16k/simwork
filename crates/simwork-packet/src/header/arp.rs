@@ -170,7 +170,7 @@ impl Wrap<ArpHeader> for Packet {
         // an arp message carries no payload of its own: whatever is wrapped is
         // expected to be empty, and the header is the whole message
         Self {
-            header: Header::ARP(header),
+            header: Header::Arp(header),
             data: PacketData::Packet(Box::new(self)),
             trailer: Trailer::None,
             id,

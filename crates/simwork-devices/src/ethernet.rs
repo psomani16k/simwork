@@ -27,7 +27,7 @@ pub struct EthernetDevice {
 impl DeviceImpl for EthernetDevice {
     fn on_packet_from_node(
         &mut self,
-        ctx: &DevCtx,
+        ctx: &mut DevCtx,
         packet: Packet,
         protocol: NodeProtocols,
         dest_mac: MacAddress,
@@ -45,7 +45,7 @@ impl DeviceImpl for EthernetDevice {
 
     fn on_packet_from_channel(
         &mut self,
-        ctx: &DevCtx,
+        ctx: &mut DevCtx,
         packet: Packet,
     ) -> Vec<(Duration, DeviceOutput)> {
         todo!();
@@ -70,7 +70,7 @@ impl DeviceImpl for EthernetDevice {
         )]
     }
 
-    fn on_channel_free(&mut self, _ctx: &DevCtx) -> Vec<(Duration, DeviceOutput)> {
+    fn on_channel_free(&mut self, _ctx: &mut DevCtx) -> Vec<(Duration, DeviceOutput)> {
         if let Some(receipt) = self.in_flight.take() {
             self.packet_queue.commit(receipt);
         }
@@ -79,7 +79,7 @@ impl DeviceImpl for EthernetDevice {
 
     fn on_channel_busy(
         &mut self,
-        _ctx: &DevCtx,
+        _ctx: &mut DevCtx,
         returned_packet: Packet,
     ) -> Vec<(Duration, DeviceOutput)> {
         let receipt = self

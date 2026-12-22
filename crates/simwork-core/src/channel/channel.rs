@@ -24,7 +24,11 @@ impl Channel {
         self.id
     }
 
-    pub fn handle_event(&mut self, ctx: &SimCtx, event: ChannelEvent) -> Vec<(SimTime, EventType)> {
+    pub fn handle_event(
+        &mut self,
+        ctx: &mut SimCtx,
+        event: ChannelEvent,
+    ) -> Vec<(SimTime, EventType)> {
         let event_data = match event {
             ChannelEvent::FromSelf(from_self) => self.handle_event_from_self(ctx, from_self),
             ChannelEvent::FromDevice(source, from_device) => {
@@ -51,7 +55,7 @@ impl Channel {
 
     fn handle_event_from_self(
         &mut self,
-        ctx: &SimCtx,
+        ctx: &mut SimCtx,
         event: ChannelToSelf,
     ) -> Vec<(Duration, ChannelOutput)> {
         match event {}
@@ -59,15 +63,16 @@ impl Channel {
 
     fn handle_event_from_device(
         &mut self,
-        ctx: &SimCtx,
+        ctx: &mut SimCtx,
         source: MacAddress,
         event: DeviceToChannel,
     ) -> Vec<(Duration, ChannelOutput)> {
-        let chan_ctx: ChanCtx = ctx.view(self.id);
+        let mut chan_ctx: ChanCtx = ctx.view(self.id);
         match event {
-            DeviceToChannel::Send(packet) => self
-                .channel_impl
-                .on_packet_from_device(&chan_ctx, source, packet),
+            DeviceToChannel::Send(packet) => {
+                self.channel_impl
+                    .on_packet_from_device(&mut chan_ctx, source, packet)
+            }
         }
     }
 }
