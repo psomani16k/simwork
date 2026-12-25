@@ -1,4 +1,4 @@
-use simwork_util::protocols::SocketProtocol;
+use simwork_util::{id::Id, protocols::SocketProtocol};
 use std::collections::{HashMap, HashSet};
 
 use simwork_util::{address::Endpoint, duration::Duration, id::IdGenerator, time::SimTime};
@@ -27,7 +27,7 @@ pub struct SimCtx {
 }
 
 impl SimCtx {
-    pub(crate) fn next_id<T: From<u64>>(&mut self) -> T {
+    pub(crate) fn next_id<T: From<Id>>(&mut self) -> T {
         self.id_generator.next()
     }
 

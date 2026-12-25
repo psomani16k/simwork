@@ -11,9 +11,13 @@ use simwork_util::{
     address::{Endpoint, IpAddress},
     duration::Duration,
     id::CallbackId,
+    protocols::SocketProtocol,
 };
 
 pub trait SocketImpl {
+    /// Protocol whose port space this socket owns
+    fn protocol(&self) -> SocketProtocol;
+
     /// Port 0 picks an ephemeral port, unspecified IP binds all local IPs; returns the endpoint bound.
     /// On `Err` the impl must not keep `bind`.
     fn bind(

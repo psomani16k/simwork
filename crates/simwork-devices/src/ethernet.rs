@@ -33,14 +33,14 @@ impl DeviceImpl for EthernetDevice {
         dest_mac: MacAddress,
     ) -> Vec<(Duration, DeviceOutput)> {
         todo!();
-        let source_mac = ctx.mac_addr;
-        let header = EthernetHeader::new(source_mac, dest_mac, protocol.into());
-        let frame = packet.wrap(header, ctx.next_id());
-        self.packet_queue.push(frame);
-        if self.in_flight.is_some() {
-            return vec![];
-        }
-        self.send_next()
+        // let source_mac = ctx.mac_addr;
+        // let header = EthernetHeader::new(source_mac, dest_mac, protocol.into());
+        // let frame = packet.wrap(header, ctx.next_id());
+        // self.packet_queue.push(frame);
+        // if self.in_flight.is_some() {
+        //     return vec![];
+        // }
+        // self.send_next()
     }
 
     fn on_packet_from_channel(
@@ -49,25 +49,25 @@ impl DeviceImpl for EthernetDevice {
         packet: Packet,
     ) -> Vec<(Duration, DeviceOutput)> {
         todo!();
-        if !(crc32(&packet) == CRC32_CHECK) {
-            return vec![];
-        }
-        let (header, payload, _) = packet.unwrap();
-        let Header::Ethernet(header) = header else {
-            return vec![];
-        };
-        if header.destination_mac() != ctx.mac_addr
-            && header.destination_mac() != MacAddress::BROADCAST
-        {
-            return vec![];
-        }
-        let PacketData::Packet(payload) = payload else {
-            return vec![];
-        };
-        vec![(
-            Duration::ZERO,
-            DeviceOutput::ToNode(DeviceToNode::Data(*payload)),
-        )]
+        // if !(crc32(&packet) == CRC32_CHECK) {
+        //     return vec![];
+        // }
+        // let (header, payload, _) = packet.unwrap();
+        // let Header::Ethernet(header) = header else {
+        //     return vec![];
+        // };
+        // if header.destination_mac() != ctx.mac_addr
+        //     && header.destination_mac() != MacAddress::BROADCAST
+        // {
+        //     return vec![];
+        // }
+        // let PacketData::Packet(payload) = payload else {
+        //     return vec![];
+        // };
+        // vec![(
+        //     Duration::ZERO,
+        //     DeviceOutput::ToNode(DeviceToNode::Data(*payload)),
+        // )]
     }
 
     fn on_channel_free(&mut self, _ctx: &mut DevCtx) -> Vec<(Duration, DeviceOutput)> {

@@ -21,13 +21,22 @@ use simwork_util::{
     address::{Endpoint, IpAddress},
     duration::Duration,
     id::CallbackId,
+    protocols::SocketProtocol,
 };
 
 pub struct UdpSocket {}
 
-impl UdpSocket {}
+impl UdpSocket {
+    pub fn new() -> Self {
+        Self {}
+    }
+}
 
 impl SocketImpl for UdpSocket {
+    fn protocol(&self) -> SocketProtocol {
+        SocketProtocol::Udp
+    }
+
     fn bind(
         &mut self,
         ctx: &mut SockCtx,
@@ -127,8 +136,19 @@ impl SocketImpl for UdpSocket {
         ctx: &mut SockCtx,
         bind: BindHandle<Bound>,
     ) -> Vec<(Duration, SocketOutput)> {
+        let mut conns = ctx.conns_for_bind(bind);
+        // set order is random; sort so the same run emits the same trace
+        conns.sort();
         ctx.unregister_bind(bind);
-        vec![]
+        conns
+            .into_iter()
+            .map(|c| {
+                (
+                    Duration::ZERO,
+                    SocketOutput::ToApplication(SocketToApplication::Disconnected(c)),
+                )
+            })
+            .collect()
     }
 
     fn on_receive(

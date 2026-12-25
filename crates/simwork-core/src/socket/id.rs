@@ -1,8 +1,10 @@
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
-pub struct SocketId(u64);
+use simwork_util::id::Id;
 
-impl From<u64> for SocketId {
-    fn from(id: u64) -> Self {
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub struct SocketId(Id);
+
+impl From<Id> for SocketId {
+    fn from(id: Id) -> Self {
         SocketId(id)
     }
 }

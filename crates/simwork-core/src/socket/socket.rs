@@ -6,7 +6,7 @@ use crate::{
         handles::ConnectionHandle,
         id::ApplicationId,
     },
-    context::SimCtx,
+    context::{SimCtx, socket::SocketContext},
     event::EventType,
     node::{events::NodeEvent, id::NodeId},
     socket::{
@@ -28,6 +28,25 @@ pub struct Socket {
 }
 
 impl Socket {
+    /// Mints the id and registers its `SocketContext`, so the two can't drift apart
+    pub fn new(ctx: &mut SimCtx, node: NodeId, socket_impl: Box<dyn SocketImpl>) -> Self {
+        let id: SocketId = ctx.next_id();
+        let protocol = socket_impl.protocol();
+        let prev = ctx.sock_ctx.insert(id, SocketContext::new(protocol));
+        assert!(prev.is_none(), "socket {id:?} already has a context");
+        Self {
+            app_bounds: HashMap::new(),
+            app_connections: HashMap::new(),
+            id,
+            node,
+            socket_impl,
+        }
+    }
+
+    pub fn id(&self) -> SocketId {
+        self.id
+    }
+
     pub fn handle_event(
         &mut self,
         ctx: &mut SimCtx,

@@ -22,6 +22,17 @@ pub struct SocketContext {
     bind_metadata: HashMap<BindHandle<Bound>, BindMetadata>,
 }
 
+impl SocketContext {
+    pub(crate) fn new(protocol: SocketProtocol) -> Self {
+        Self {
+            protocol,
+            binds: HashMap::new(),
+            conn_metadata: HashMap::new(),
+            bind_metadata: HashMap::new(),
+        }
+    }
+}
+
 struct BindMetadata {
     local: Endpoint,
     connections: HashSet<ConnectionHandle>,
@@ -205,5 +216,12 @@ impl SockCtx<'_> {
             }
         }
         None
+    }
+
+    pub fn conns_for_bind(&self, bind: BindHandle<Bound>) -> Vec<ConnectionHandle> {
+        match self.ctx().bind_metadata.get(&bind) {
+            Some(md) => md.connections.iter().copied().collect(),
+            None => Vec::new(),
+        }
     }
 }

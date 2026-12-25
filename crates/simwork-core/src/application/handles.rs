@@ -1,8 +1,10 @@
-#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
-pub struct ConnectionHandle(u64);
+use simwork_util::id::Id;
 
-impl From<u64> for ConnectionHandle {
-    fn from(value: u64) -> Self {
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ConnectionHandle(Id);
+
+impl From<Id> for ConnectionHandle {
+    fn from(value: Id) -> Self {
         ConnectionHandle(value)
     }
 }

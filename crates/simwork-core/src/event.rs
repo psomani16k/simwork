@@ -5,7 +5,7 @@ use crate::{
     node::{events::NodeEvent, id::NodeId},
     socket::{events::SocketEvent, id::SocketId},
 };
-use simwork_util::time::SimTime;
+use simwork_util::{id::Id, time::SimTime};
 
 pub struct Event {
     id: EventId,
@@ -42,10 +42,10 @@ impl Event {
 }
 
 #[derive(PartialEq, Eq, PartialOrd, Ord, Clone, Copy, Hash, Debug)]
-pub struct EventId(u64);
+pub struct EventId(Id);
 
-impl From<u64> for EventId {
-    fn from(id: u64) -> Self {
+impl From<Id> for EventId {
+    fn from(id: Id) -> Self {
         EventId(id)
     }
 }

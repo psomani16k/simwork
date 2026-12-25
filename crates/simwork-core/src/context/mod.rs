@@ -5,7 +5,7 @@ pub mod node;
 pub mod sim;
 pub mod socket;
 
-use simwork_util::time::SimTime;
+use simwork_util::{id::Id, time::SimTime};
 
 pub use sim::SimCtx;
 
@@ -19,7 +19,7 @@ impl<'a, I: Copy> Ctx<'a, I> {
         self.id
     }
 
-    pub fn next_id<T: From<u64>>(&self) -> T {
+    pub fn next_id<T: From<Id>>(&self) -> T {
         self.sim_ctx.id_generator.next()
     }
 

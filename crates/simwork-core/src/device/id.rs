@@ -1,8 +1,10 @@
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
-pub struct DeviceId(u64);
+use simwork_util::id::Id;
 
-impl From<u64> for DeviceId {
-    fn from(id: u64) -> Self {
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub struct DeviceId(Id);
+
+impl From<Id> for DeviceId {
+    fn from(id: Id) -> Self {
         DeviceId(id)
     }
 }

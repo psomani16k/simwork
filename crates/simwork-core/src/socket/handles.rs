@@ -1,18 +1,20 @@
 use std::marker::PhantomData;
 
+use simwork_util::id::Id;
+
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub struct BindHandle<T> {
-    id: u64,
+    id: BindId,
     state: PhantomData<T>,
 }
 
 /// Registry key for a bind handle; the same for every state of one handle.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
-pub(crate) struct BindId(u64);
+pub(crate) struct BindId(Id);
 
 impl<T> BindHandle<T> {
     pub(crate) fn id(&self) -> BindId {
-        BindId(self.id)
+        self.id
     }
 }
 
@@ -20,7 +22,7 @@ impl BindHandle<Bound> {
     /// only for handles the registry already holds as bound
     pub(crate) fn from_bound_id(id: BindId) -> Self {
         BindHandle {
-            id: id.0,
+            id: id,
             state: PhantomData,
         }
     }
@@ -43,10 +45,10 @@ pub struct Unbound;
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub struct Bound;
 
-impl From<u64> for BindHandle<Unbound> {
-    fn from(value: u64) -> Self {
+impl From<Id> for BindHandle<Unbound> {
+    fn from(value: Id) -> Self {
         BindHandle {
-            id: value,
+            id: BindId(value),
             state: PhantomData,
         }
     }
