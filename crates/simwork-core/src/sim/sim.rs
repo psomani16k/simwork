@@ -49,7 +49,7 @@ impl Sim {
 
     pub fn run(&mut self) {
         while let Some(event) = self.queue.pop_event() {
-            if event.is_cancelled() || self.now().is_after(event.timestamp()) {
+            if event.is_cancelled() {
                 continue;
             }
             self.ctx.forward_clock_to_timestamp(event.timestamp());
