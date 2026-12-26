@@ -1,7 +1,7 @@
 use simwork_core::{
     application::{
         events::{ApplicationOutput, ApplicationToSelf, SocketToApplicationErr},
-        handles::ConnectionHandle,
+        handles::{Connected, ConnectionHandle, Disconnected},
         interface::ApplicationImpl,
     },
     context::application::AppCtx,
@@ -14,7 +14,7 @@ use simwork_util::{address::Endpoint, duration::Duration, id::CallbackId, size::
 
 pub struct HeartBeatSendApplication {
     bind: Option<BindHandle<Bound>>,
-    conn: Option<ConnectionHandle>,
+    conn: Option<ConnectionHandle<Connected>>,
     destination: Endpoint,
     delay: Duration,
     next_callback: Option<CallbackId>,
@@ -79,14 +79,15 @@ impl ApplicationImpl for HeartBeatSendApplication {
 
     fn on_bound(
         &mut self,
-        _ctx: &mut AppCtx,
+        ctx: &mut AppCtx,
         bind: BindHandle<Bound>,
         _local: Endpoint,
     ) -> Vec<(Duration, ApplicationOutput)> {
         self.bind = Some(bind);
+        let conn = ctx.next_id();
         vec![(
             Duration::ZERO,
-            ApplicationOutput::ToSocket(ApplicationToSocket::Connect(bind, self.destination)),
+            ApplicationOutput::ToSocket(ApplicationToSocket::Connect(bind, conn, self.destination)),
         )]
     }
 
@@ -94,7 +95,7 @@ impl ApplicationImpl for HeartBeatSendApplication {
         &mut self,
         ctx: &mut AppCtx,
         bind: BindHandle<Bound>,
-        conn: ConnectionHandle,
+        conn: ConnectionHandle<Connected>,
         remote: Endpoint,
     ) -> Vec<(Duration, ApplicationOutput)> {
         if remote == self.destination {
@@ -114,7 +115,7 @@ impl ApplicationImpl for HeartBeatSendApplication {
         &mut self,
         ctx: &mut AppCtx,
         bind: BindHandle<Bound>,
-        conn: ConnectionHandle,
+        conn: ConnectionHandle<Connected>,
         remote: Endpoint,
     ) -> Vec<(Duration, ApplicationOutput)> {
         vec![]
@@ -123,16 +124,19 @@ impl ApplicationImpl for HeartBeatSendApplication {
     fn on_disconnected(
         &mut self,
         ctx: &mut AppCtx,
-        conn: ConnectionHandle,
+        conn: ConnectionHandle<Disconnected>,
     ) -> Vec<(Duration, ApplicationOutput)> {
-        self.conn = None;
+        // only forget our conn, not some other one's teardown
+        if self.conn.is_some_and(|c| c.id() == conn.id()) {
+            self.conn = None;
+        }
         vec![]
     }
 
     fn on_sendable(
         &mut self,
         _ctx: &mut AppCtx,
-        _conn: ConnectionHandle,
+        _conn: ConnectionHandle<Connected>,
         _buf: &mut [u8],
     ) -> (Duration, Size) {
         (Duration::ZERO, Size::ZERO)
@@ -141,7 +145,7 @@ impl ApplicationImpl for HeartBeatSendApplication {
     fn on_receive(
         &mut self,
         _ctx: &mut AppCtx,
-        _conn: ConnectionHandle,
+        _conn: ConnectionHandle<Connected>,
         _data: Vec<u8>,
     ) -> Vec<(Duration, ApplicationOutput)> {
         vec![]

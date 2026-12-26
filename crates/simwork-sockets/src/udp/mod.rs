@@ -3,7 +3,7 @@ use std::vec;
 use simwork_core::{
     application::{
         events::{SocketToApplication, SocketToApplicationErr},
-        handles::ConnectionHandle,
+        handles::{Connected, ConnectionHandle, Disconnected},
     },
     context::socket::SockCtx,
     node::events::{SocketToNode, SocketToNodeErr},
@@ -78,40 +78,36 @@ impl SocketImpl for UdpSocket {
         ctx: &mut SockCtx,
         bind: BindHandle<Bound>,
         remote: Endpoint,
+        conn: ConnectionHandle<Disconnected>,
     ) -> Vec<(Duration, SocketOutput)> {
-        let conn = ctx.next_id();
-        ctx.register_conn(bind, conn, remote);
-        vec![(
-            Duration::ZERO,
-            SocketOutput::ToApplication(SocketToApplication::Connected(bind, conn, remote)),
-        )]
+        let mut output = Vec::new();
+        match ctx.register_conn(bind, conn, remote) {
+            Ok(c) => {
+                output.push((
+                    Duration::ZERO,
+                    SocketOutput::ToApplication(SocketToApplication::Connected(bind, c, remote)),
+                ));
+            }
+            Err(e) => {
+                output.push((
+                    Duration::ZERO,
+                    SocketOutput::ToApplication(SocketToApplication::Error(e)),
+                ));
+            }
+        }
+        return output;
     }
 
     fn send(
         &mut self,
         ctx: &mut SockCtx,
-        conn: ConnectionHandle,
+        conn: ConnectionHandle<Connected>,
         data: Vec<u8>,
     ) -> Vec<(Duration, SocketOutput)> {
-        let (bind, local, remote) = ctx
+        let (_, local, remote) = ctx
             .conn_endpoints(conn)
             .expect("UDP send on a connection this socket doesn't hold");
-        // specific bind IP is used as-is; wildcard asks routing, like Linux choosing saddr
-        let src_ip = if local.ip().is_unspecified() {
-            match ctx.source_ip_for(remote.ip()) {
-                Some(ip) => ip,
-                None => {
-                    let err = SocketToApplicationErr::Unreachable(conn);
-                    return vec![(
-                        Duration::ZERO,
-                        SocketOutput::ToApplication(SocketToApplication::Error(err)),
-                    )];
-                }
-            }
-        } else {
-            local.ip()
-        };
-        let header = UdpHeader::new(Endpoint::new(src_ip, local.port()), remote);
+        let header = UdpHeader::new(local, remote);
         let packet = Packet::from_raw_data(data, ctx.next_id()).wrap(header, ctx.next_id());
         vec![(
             Duration::ZERO,
@@ -122,9 +118,9 @@ impl SocketImpl for UdpSocket {
     fn close(
         &mut self,
         ctx: &mut SockCtx,
-        conn: ConnectionHandle,
+        conn: ConnectionHandle<Connected>,
     ) -> Vec<(Duration, SocketOutput)> {
-        ctx.unregister_conn(conn);
+        let conn = ctx.unregister_conn(conn);
         vec![(
             Duration::ZERO,
             SocketOutput::ToApplication(SocketToApplication::Disconnected(conn)),
@@ -136,10 +132,7 @@ impl SocketImpl for UdpSocket {
         ctx: &mut SockCtx,
         bind: BindHandle<Bound>,
     ) -> Vec<(Duration, SocketOutput)> {
-        let mut conns = ctx.conns_for_bind(bind);
-        // set order is random; sort so the same run emits the same trace
-        conns.sort();
-        ctx.unregister_bind(bind);
+        let conns = ctx.unregister_bind(bind);
         conns
             .into_iter()
             .map(|c| {
@@ -186,7 +179,8 @@ impl SocketImpl for UdpSocket {
         let conn = match ctx.conn_from_endpoints(local_ep, remote_ep) {
             Some(c) => c,
             None => {
-                let mut e = self.connect(ctx, bind, remote_ep);
+                let conn = ctx.next_id();
+                let mut e = self.connect(ctx, bind, remote_ep, conn);
                 output.append(&mut e);
                 ctx.conn_from_endpoints(local_ep, remote_ep).unwrap()
             }

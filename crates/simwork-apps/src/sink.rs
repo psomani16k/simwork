@@ -1,7 +1,7 @@
 use simwork_core::{
     application::{
         events::{ApplicationOutput, SocketToApplicationErr},
-        handles::ConnectionHandle,
+        handles::{Connected, ConnectionHandle, Disconnected},
         interface::ApplicationImpl,
     },
     context::application::AppCtx,
@@ -67,7 +67,7 @@ impl ApplicationImpl for SinkApplication {
         &mut self,
         _ctx: &mut AppCtx,
         _bind: BindHandle<Bound>,
-        _conn: ConnectionHandle,
+        _conn: ConnectionHandle<Connected>,
         _remote: Endpoint,
     ) -> Vec<(Duration, ApplicationOutput)> {
         vec![]
@@ -77,7 +77,7 @@ impl ApplicationImpl for SinkApplication {
         &mut self,
         _ctx: &mut AppCtx,
         _bind: BindHandle<Bound>,
-        _conn: ConnectionHandle,
+        _conn: ConnectionHandle<Connected>,
         _remote: Endpoint,
     ) -> Vec<(Duration, ApplicationOutput)> {
         vec![]
@@ -86,7 +86,7 @@ impl ApplicationImpl for SinkApplication {
     fn on_disconnected(
         &mut self,
         _ctx: &mut AppCtx,
-        _conn: ConnectionHandle,
+        _conn: ConnectionHandle<Disconnected>,
     ) -> Vec<(Duration, ApplicationOutput)> {
         vec![]
     }
@@ -94,7 +94,7 @@ impl ApplicationImpl for SinkApplication {
     fn on_sendable(
         &mut self,
         _ctx: &mut AppCtx,
-        _conn: ConnectionHandle,
+        _conn: ConnectionHandle<Connected>,
         _buf: &mut [u8],
     ) -> (Duration, Size) {
         (Duration::ZERO, Size::ZERO)
@@ -103,7 +103,7 @@ impl ApplicationImpl for SinkApplication {
     fn on_receive(
         &mut self,
         _ctx: &mut AppCtx,
-        _conn: ConnectionHandle,
+        _conn: ConnectionHandle<Connected>,
         data: Vec<u8>,
     ) -> Vec<(Duration, ApplicationOutput)> {
         self.received += Size::from_bytes(data.len() as u32);

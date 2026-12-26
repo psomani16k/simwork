@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use crate::{
     application::{
         events::{ApplicationEvent, SocketToApplication, SocketToApplicationErr},
-        handles::ConnectionHandle,
+        handles::ConnectionId,
         id::ApplicationId,
     },
     context::{SimCtx, socket::SocketContext},
@@ -20,7 +20,7 @@ use simwork_util::{duration::Duration, time::SimTime};
 
 pub struct Socket {
     app_bounds: HashMap<BindId, ApplicationId>,
-    app_connections: HashMap<ConnectionHandle, ApplicationId>,
+    app_connections: HashMap<ConnectionId, ApplicationId>,
     id: SocketId,
     node: NodeId,
 
@@ -80,24 +80,22 @@ impl Socket {
                         SocketToApplication::Bound(bind, _) => {
                             self.app_bounds.get(&bind.id()).expect("Exists")
                         }
-                        SocketToApplication::Connected(bind, conn, _) => {
-                            let app = self.app_bounds.get(&bind.id()).expect("Exists");
-                            self.app_connections.insert(*conn, *app);
-                            app
+                        SocketToApplication::Connected(bind, _, _) => {
+                            self.app_bounds.get(&bind.id()).expect("Exists")
                         }
                         SocketToApplication::Accepted(bind, conn, _) => {
                             let app = self.app_bounds.get(&bind.id()).expect("Exists");
-                            self.app_connections.insert(*conn, *app);
+                            self.app_connections.insert(conn.id(), *app);
                             app
                         }
                         SocketToApplication::Disconnected(conn) => {
-                            &self.app_connections.remove(&conn).expect("Exists")
+                            &self.app_connections.remove(&conn.id()).expect("Exists")
                         }
                         SocketToApplication::Writable(conn, _) => {
-                            self.app_connections.get(&conn).expect("Exists")
+                            self.app_connections.get(&conn.id()).expect("Exists")
                         }
                         SocketToApplication::Received(conn, _) => {
-                            self.app_connections.get(&conn).expect("Exists")
+                            self.app_connections.get(&conn.id()).expect("Exists")
                         }
                         SocketToApplication::Error(err) => match err {
                             SocketToApplicationErr::EndpointInUse(bind, _) => {
@@ -106,8 +104,9 @@ impl Socket {
                             SocketToApplicationErr::NoPortAvailable(bind) => {
                                 self.app_bounds.get(&bind.id()).expect("Exists")
                             }
+                            // failed connect: conn never existed, drop its routing entry
                             SocketToApplicationErr::Unreachable(conn) => {
-                                self.app_connections.get(&conn).expect("Exists")
+                                &self.app_connections.remove(&conn.id()).expect("Exists")
                             }
                         },
                     };
@@ -145,8 +144,9 @@ impl Socket {
                 }
             }
             ApplicationToSocket::Listen(bind) => self.socket_impl.listen(&mut sock_ctx, bind),
-            ApplicationToSocket::Connect(bind, remote) => {
-                self.socket_impl.connect(&mut sock_ctx, bind, remote)
+            ApplicationToSocket::Connect(bind, conn, remote) => {
+                self.app_connections.insert(conn.id(), app);
+                self.socket_impl.connect(&mut sock_ctx, bind, remote, conn)
             }
             ApplicationToSocket::Send(conn, data) => {
                 self.socket_impl.send(&mut sock_ctx, conn, data)
@@ -158,22 +158,22 @@ impl Socket {
 
     fn handle_event_from_node(
         &mut self,
-        ctx: &mut SimCtx,
-        node: NodeId,
+        _ctx: &mut SimCtx,
+        _node: NodeId,
         event: NodeToSocket,
     ) -> Vec<(Duration, SocketOutput)> {
         match event {
-            NodeToSocket::Data(packet, ip_address, ip_address1) => todo!(),
+            NodeToSocket::Data(_, _, _) => todo!(),
         }
     }
 
     fn handle_event_from_self(
         &mut self,
-        ctx: &mut SimCtx,
+        _ctx: &mut SimCtx,
         event: SocketToSelf,
     ) -> Vec<(Duration, SocketOutput)> {
         match event {
-            SocketToSelf::Callback(callback_id) => todo!(),
+            SocketToSelf::Callback(_) => todo!(),
         }
     }
 }

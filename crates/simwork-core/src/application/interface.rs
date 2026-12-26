@@ -1,7 +1,7 @@
 use crate::{
     application::{
         events::{ApplicationOutput, SocketToApplicationErr},
-        handles::ConnectionHandle,
+        handles::{Connected, ConnectionHandle, Disconnected},
     },
     context::application::AppCtx,
     socket::handles::{BindHandle, Bound},
@@ -30,7 +30,7 @@ pub trait ApplicationImpl {
         &mut self,
         ctx: &mut AppCtx,
         bind: BindHandle<Bound>,
-        conn: ConnectionHandle,
+        conn: ConnectionHandle<Connected>,
         remote: Endpoint,
     ) -> Vec<(Duration, ApplicationOutput)>;
 
@@ -38,7 +38,7 @@ pub trait ApplicationImpl {
         &mut self,
         ctx: &mut AppCtx,
         bind: BindHandle<Bound>,
-        conn: ConnectionHandle,
+        conn: ConnectionHandle<Connected>,
         remote: Endpoint,
     ) -> Vec<(Duration, ApplicationOutput)>;
 
@@ -46,21 +46,21 @@ pub trait ApplicationImpl {
     fn on_disconnected(
         &mut self,
         ctx: &mut AppCtx,
-        conn: ConnectionHandle,
+        conn: ConnectionHandle<Disconnected>,
     ) -> Vec<(Duration, ApplicationOutput)>;
 
     /// fill `buf` and return how much was written; zero sends nothing
     fn on_sendable(
         &mut self,
         ctx: &mut AppCtx,
-        conn: ConnectionHandle,
+        conn: ConnectionHandle<Connected>,
         buf: &mut [u8],
     ) -> (Duration, Size);
 
     fn on_receive(
         &mut self,
         ctx: &mut AppCtx,
-        conn: ConnectionHandle,
+        conn: ConnectionHandle<Connected>,
         data: Vec<u8>,
     ) -> Vec<(Duration, ApplicationOutput)>;
 

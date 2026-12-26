@@ -1,5 +1,8 @@
 use crate::{
-    application::{events::SocketToApplicationErr, handles::ConnectionHandle},
+    application::{
+        events::SocketToApplicationErr,
+        handles::{Connected, ConnectionHandle, Disconnected},
+    },
     context::socket::SockCtx,
     socket::{
         events::SocketOutput,
@@ -39,18 +42,22 @@ pub trait SocketImpl {
         ctx: &mut SockCtx,
         bind: BindHandle<Bound>,
         remote: Endpoint,
+        conn: ConnectionHandle<Disconnected>,
     ) -> Vec<(Duration, SocketOutput)>;
 
     /// Send on a connection: its endpoints are fixed
     fn send(
         &mut self,
         ctx: &mut SockCtx,
-        conn: ConnectionHandle,
+        conn: ConnectionHandle<Connected>,
         data: Vec<u8>,
     ) -> Vec<(Duration, SocketOutput)>;
 
-    fn close(&mut self, ctx: &mut SockCtx, conn: ConnectionHandle)
-    -> Vec<(Duration, SocketOutput)>;
+    fn close(
+        &mut self,
+        ctx: &mut SockCtx,
+        conn: ConnectionHandle<Connected>,
+    ) -> Vec<(Duration, SocketOutput)>;
 
     fn unbind(
         &mut self,

@@ -1,7 +1,7 @@
 use simwork_core::{
     application::{
         events::{ApplicationOutput, SocketToApplicationErr},
-        handles::ConnectionHandle,
+        handles::{Connected, ConnectionHandle, ConnectionId, Disconnected},
         interface::ApplicationImpl,
     },
     context::application::AppCtx,
@@ -16,7 +16,7 @@ use simwork_util::{address::Endpoint, duration::Duration, id::CallbackId, size::
 /// underlaying stack. Intended to be used with Tcp.
 pub struct BulkSendApplication {
     bind: Option<BindHandle<Bound>>,
-    conn: Option<ConnectionHandle>,
+    conn: Option<ConnectionId>,
     destination: Endpoint,
     source: Endpoint,
     sent: Size,
@@ -51,14 +51,15 @@ impl ApplicationImpl for BulkSendApplication {
 
     fn on_bound(
         &mut self,
-        _ctx: &mut AppCtx,
+        ctx: &mut AppCtx,
         bind: BindHandle<Bound>,
         _local: Endpoint,
     ) -> Vec<(Duration, ApplicationOutput)> {
         self.bind = Some(bind);
+        let conn = ctx.next_id();
         vec![(
             Duration::ZERO,
-            ApplicationOutput::ToSocket(ApplicationToSocket::Connect(bind, self.destination)),
+            ApplicationOutput::ToSocket(ApplicationToSocket::Connect(bind, conn, self.destination)),
         )]
     }
 
@@ -66,10 +67,10 @@ impl ApplicationImpl for BulkSendApplication {
         &mut self,
         _ctx: &mut AppCtx,
         _bind: BindHandle<Bound>,
-        conn: ConnectionHandle,
+        conn: ConnectionHandle<Connected>,
         _remote: Endpoint,
     ) -> Vec<(Duration, ApplicationOutput)> {
-        self.conn = Some(conn);
+        self.conn = Some(conn.id());
         vec![]
     }
 
@@ -77,7 +78,7 @@ impl ApplicationImpl for BulkSendApplication {
         &mut self,
         _ctx: &mut AppCtx,
         _bind: BindHandle<Bound>,
-        _conn: ConnectionHandle,
+        _conn: ConnectionHandle<Connected>,
         _remote: Endpoint,
     ) -> Vec<(Duration, ApplicationOutput)> {
         vec![]
@@ -86,9 +87,9 @@ impl ApplicationImpl for BulkSendApplication {
     fn on_disconnected(
         &mut self,
         _ctx: &mut AppCtx,
-        conn: ConnectionHandle,
+        conn: ConnectionHandle<Disconnected>,
     ) -> Vec<(Duration, ApplicationOutput)> {
-        if self.conn == Some(conn) {
+        if self.conn == Some(conn.id()) {
             self.conn = None;
         }
         vec![]
@@ -97,10 +98,10 @@ impl ApplicationImpl for BulkSendApplication {
     fn on_sendable(
         &mut self,
         _ctx: &mut AppCtx,
-        conn: ConnectionHandle,
+        conn: ConnectionHandle<Connected>,
         buf: &mut [u8],
     ) -> (Duration, Size) {
-        if self.conn == Some(conn) {
+        if self.conn == Some(conn.id()) {
             // the `buf` is already initialized as all 0 bytes
             let sendable_size = Size::from_bytes(buf.len() as u32);
             self.sent += sendable_size;
@@ -113,7 +114,7 @@ impl ApplicationImpl for BulkSendApplication {
     fn on_receive(
         &mut self,
         _ctx: &mut AppCtx,
-        _conn: ConnectionHandle,
+        _conn: ConnectionHandle<Connected>,
         _data: Vec<u8>,
     ) -> Vec<(Duration, ApplicationOutput)> {
         vec![]

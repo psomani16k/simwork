@@ -1,5 +1,9 @@
 use crate::{
-    application::{events::SocketToApplication, handles::ConnectionHandle, id::ApplicationId},
+    application::{
+        events::SocketToApplication,
+        handles::{Connected, ConnectionHandle, Disconnected},
+        id::ApplicationId,
+    },
     node::{events::SocketToNode, id::NodeId},
     socket::handles::{BindHandle, Bound, Unbound},
 };
@@ -27,11 +31,11 @@ pub enum ApplicationToSocket {
     /// listens for incoming connections
     Listen(BindHandle<Bound>),
     /// connect to a remote endpoint
-    Connect(BindHandle<Bound>, Endpoint),
+    Connect(BindHandle<Bound>, ConnectionHandle<Disconnected>, Endpoint),
     /// send data to a connection handle
-    Send(ConnectionHandle, Vec<u8>),
+    Send(ConnectionHandle<Connected>, Vec<u8>),
     /// socket must reply `Disconnected`
-    Close(ConnectionHandle),
+    Close(ConnectionHandle<Connected>),
     /// socket must reply `Disconnected` for each connection
     Unbind(BindHandle<Bound>),
 }

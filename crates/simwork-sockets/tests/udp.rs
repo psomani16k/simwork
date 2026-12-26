@@ -1,7 +1,7 @@
 use simwork_core::{
     application::{
         events::{ApplicationEvent, SocketToApplication, SocketToApplicationErr},
-        handles::ConnectionHandle,
+        handles::{Connected, ConnectionHandle, Disconnected},
         id::ApplicationId,
     },
     context::SimCtx,
@@ -40,6 +40,11 @@ impl SocketWorld {
         self.ctx.id_generator.next()
     }
 
+    /// Fresh conn handle the app mints before `Connect`
+    fn conn_handle(&self) -> ConnectionHandle<Disconnected> {
+        self.ctx.id_generator.next()
+    }
+
     /// Timestamps dropped: everything here is instantaneous for now
     fn from_app(&mut self, app: ApplicationId, ev: ApplicationToSocket) -> Vec<EventType> {
         self.socket
@@ -72,18 +77,20 @@ impl SocketWorld {
         }
     }
 
-    /// Connects `bind` to `remote` and expects exactly one `Connected` to `app`
+    /// Connects `bind` to `remote` with a fresh handle; expects one `Connected` for that handle
     fn connect(
         &mut self,
         app: ApplicationId,
         bind: BindHandle<Bound>,
         remote: Endpoint,
-    ) -> ConnectionHandle {
-        let out = self.from_app(app, ApplicationToSocket::Connect(bind, remote));
+    ) -> ConnectionHandle<Connected> {
+        let conn = self.conn_handle();
+        let id = conn.id();
+        let out = self.from_app(app, ApplicationToSocket::Connect(bind, conn, remote));
         match self.to_app(out).as_slice() {
-            [(to, SocketToApplication::Connected(b, conn, r))] if *to == app => {
-                assert_eq!((*b, *r), (bind, remote));
-                *conn
+            [(to, SocketToApplication::Connected(b, c, r))] if *to == app => {
+                assert_eq!((*b, c.id(), *r), (bind, id, remote));
+                *c
             }
             _ => panic!("expected a single Connected to {app:?}"),
         }
@@ -318,7 +325,7 @@ fn close_reports_disconnected() {
     match w.to_app(out).as_slice() {
         [(to, SocketToApplication::Disconnected(c))] => {
             assert_eq!(*to, app);
-            assert_eq!(*c, conn);
+            assert_eq!(c.id(), conn.id());
         }
         _ => panic!("expected a single Disconnected"),
     }
@@ -350,7 +357,7 @@ fn connect_after_unbind_panics() {
 
     w.from_app(
         app,
-        ApplicationToSocket::Connect(bind, ep4([10, 0, 0, 2], 53)),
+        ApplicationToSocket::Connect(bind, w.conn_handle(), ep4([10, 0, 0, 2], 53)),
     );
 }
 
@@ -371,9 +378,9 @@ fn unbind_disconnects_its_conns() {
         .to_app(out)
         .into_iter()
         .map(|(to, ev)| match ev {
-            SocketToApplication::Disconnected(c) if to == app => c,
+            SocketToApplication::Disconnected(c) if to == app => c.id(),
             _ => panic!("expected only Disconnected to the app"),
         })
         .collect();
-    assert_eq!(closed, vec![c1, c2]);
+    assert_eq!(closed, vec![c1.id(), c2.id()]);
 }

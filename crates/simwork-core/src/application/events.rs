@@ -1,5 +1,5 @@
 use crate::{
-    application::handles::ConnectionHandle,
+    application::handles::{Connected, ConnectionHandle, Disconnected},
     socket::{
         events::ApplicationToSocket,
         handles::{BindHandle, Bound, Unbound},
@@ -21,31 +21,34 @@ pub enum SimToApplication {
     Stop,
 }
 
+#[derive(Debug)]
 pub enum ApplicationToSelf {
     Callback(CallbackId),
 }
 
+#[derive(Debug)]
 pub enum SocketToApplication {
     /// reply to `Bind`
     Bound(BindHandle<Bound>, Endpoint),
     /// reply to `Connect`; (bind, new conn, remote)
-    Connected(BindHandle<Bound>, ConnectionHandle, Endpoint),
+    Connected(BindHandle<Bound>, ConnectionHandle<Connected>, Endpoint),
     /// incoming connection on a listening bind; (bind, new conn, remote)
-    Accepted(BindHandle<Bound>, ConnectionHandle, Endpoint),
+    Accepted(BindHandle<Bound>, ConnectionHandle<Connected>, Endpoint),
     /// always the last event for a conn
-    Disconnected(ConnectionHandle),
-    Writable(ConnectionHandle, Size),
-    Received(ConnectionHandle, Vec<u8>),
+    Disconnected(ConnectionHandle<Disconnected>),
+    Writable(ConnectionHandle<Connected>, Size),
+    Received(ConnectionHandle<Connected>, Vec<u8>),
     /// (bind, sender, data)
     Error(SocketToApplicationErr),
 }
 
+#[derive(Debug)]
 pub enum SocketToApplicationErr {
     /// returns the unbound handle so the app can retry
     EndpointInUse(BindHandle<Unbound>, Endpoint),
     /// ephemeral bind found no free port
     NoPortAvailable(BindHandle<Unbound>),
-    Unreachable(ConnectionHandle),
+    Unreachable(ConnectionHandle<Disconnected>),
 }
 
 /// Everything an application can produce, grouped by who receives it.

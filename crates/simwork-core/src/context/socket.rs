@@ -1,7 +1,4 @@
-use std::{
-    collections::{HashMap, HashSet},
-    os::linux::net,
-};
+use std::collections::HashSet;
 
 use simwork_util::{
     address::{Endpoint, IpAddress, Port},
@@ -9,7 +6,10 @@ use simwork_util::{
 };
 
 use crate::{
-    application::{events::SocketToApplicationErr, handles::ConnectionHandle},
+    application::{
+        events::SocketToApplicationErr,
+        handles::{Connected, ConnectionHandle, Disconnected},
+    },
     context::Ctx,
     socket::{
         handles::{BindHandle, Bound, Unbound},
@@ -45,7 +45,7 @@ struct ConnectionMetadataNew {
     remote: Endpoint,
     local: Endpoint,
     bind: BindHandle<Bound>,
-    connection: ConnectionHandle,
+    connection: ConnectionHandle<Connected>,
 }
 
 pub type SockCtx<'a> = Ctx<'a, SocketId>;
@@ -120,23 +120,33 @@ impl SockCtx<'_> {
         return Ok(bound_handle);
     }
 
-    pub fn unregister_bind(&mut self, bind: BindHandle<Bound>) {
+    pub fn unregister_bind(
+        &mut self,
+        bind: BindHandle<Bound>,
+    ) -> Vec<ConnectionHandle<Disconnected>> {
         let ctx = self.ctx_mut();
         let ind = ctx
             .bind_metadata_new
             .iter()
             .position(|md| md.bind == bind)
             .expect("Bind has to exist to unregister!");
-        let md = ctx.bind_metadata_new.swap_remove(ind);
-        ctx.conn_metadata_new.retain(|c| c.bind != md.bind);
+        let bind_md = ctx.bind_metadata_new.swap_remove(ind);
+
+        let mut conns: Vec<_> = ctx
+            .conn_metadata_new
+            .extract_if(.., |md| md.bind == bind_md.bind)
+            .map(|md| md.connection.disconnect())
+            .collect();
+        conns.sort();
+        conns
     }
 
     pub fn register_conn(
         &mut self,
         bind: BindHandle<Bound>,
-        conn: ConnectionHandle,
+        conn: ConnectionHandle<Disconnected>,
         remote: Endpoint,
-    ) -> Result<(), SocketToApplicationErr> {
+    ) -> Result<ConnectionHandle<Connected>, SocketToApplicationErr> {
         let ctx = self.ctx();
         let bind = ctx
             .bind_metadata_new
@@ -156,29 +166,34 @@ impl SockCtx<'_> {
         };
         let local = Endpoint::new(local_ip, bind.endpoint.port());
         let ctx = self.ctx_mut();
+        let conn = conn.connect();
         ctx.conn_metadata_new.push(ConnectionMetadataNew {
             remote,
             local,
             bind: bind.bind,
             connection: conn,
         });
-        Ok(())
+        Ok(conn)
     }
 
-    pub fn unregister_conn(&mut self, conn: ConnectionHandle) {
+    pub fn unregister_conn(
+        &mut self,
+        conn: ConnectionHandle<Connected>,
+    ) -> ConnectionHandle<Disconnected> {
         let ctx = self.ctx_mut();
         let index = ctx
             .conn_metadata_new
             .iter()
             .position(|md| md.connection == conn);
         assert!(index.is_some());
-        ctx.conn_metadata_new.swap_remove(index.unwrap());
+        let md = ctx.conn_metadata_new.swap_remove(index.unwrap());
+        md.connection.disconnect()
     }
 
     /// (bind, local, remote) of `conn`
     pub fn conn_endpoints(
         &self,
-        conn: ConnectionHandle,
+        conn: ConnectionHandle<Connected>,
     ) -> Option<(BindHandle<Bound>, Endpoint, Endpoint)> {
         let md = self
             .ctx()
@@ -192,7 +207,7 @@ impl SockCtx<'_> {
         &self,
         local: Endpoint,
         remote: Endpoint,
-    ) -> Option<ConnectionHandle> {
+    ) -> Option<ConnectionHandle<Connected>> {
         let md = self
             .ctx()
             .conn_metadata_new
@@ -201,13 +216,16 @@ impl SockCtx<'_> {
         Some(md.connection)
     }
 
-    pub fn conns_for_bind(&self, bind: BindHandle<Bound>) -> Vec<ConnectionHandle> {
-        self.ctx()
+    pub fn conns_for_bind(&self, bind: BindHandle<Bound>) -> Vec<ConnectionHandle<Connected>> {
+        let mut conns: Vec<_> = self
+            .ctx()
             .conn_metadata_new
             .iter()
             .filter(|md| md.bind == bind)
             .map(|md| md.connection)
-            .collect()
+            .collect();
+        conns.sort();
+        conns
     }
 }
 
@@ -216,7 +234,7 @@ mod tests {
     use simwork_util::address::{Ipv4Address, Ipv6Address};
 
     use super::*;
-    use crate::context::SimCtx;
+    use crate::{application::handles::Disconnected, context::SimCtx};
 
     /// A sim with one UDP socket context registered
     fn world() -> (SimCtx, SocketId) {
@@ -253,10 +271,15 @@ mod tests {
     }
 
     /// Registers a fresh conn on a specific bind; panics if it fails
-    fn conn(sc: &mut SockCtx, bind: BindHandle<Bound>, remote: Endpoint) -> ConnectionHandle {
-        let c = sc.next_id();
-        assert!(sc.register_conn(bind, c, remote).is_ok(), "conn failed");
-        c
+    fn conn(
+        sc: &mut SockCtx,
+        bind: BindHandle<Bound>,
+        remote: Endpoint,
+    ) -> ConnectionHandle<Connected> {
+        let c: ConnectionHandle<Disconnected> = sc.next_id();
+        let res = sc.register_conn(bind, c, remote);
+        assert!(res.is_ok(), "conn failed");
+        res.unwrap()
     }
 
     // ---------- bind registration ----------
@@ -567,7 +590,7 @@ mod tests {
         let b = bind(&mut sc, ep4([10, 0, 0, 1], 5000));
         sc.unregister_bind(b);
 
-        let c = sc.next_id();
+        let c: ConnectionHandle<Disconnected> = sc.next_id();
         let _ = sc.register_conn(b, c, ep4([10, 0, 0, 2], 53));
     }
 
@@ -661,6 +684,7 @@ mod tests {
         let b = bind(&mut sc, ep4([10, 0, 0, 1], 5000));
         let c = conn(&mut sc, b, ep4([10, 0, 0, 2], 53));
 
+        let c = c.disconnect();
         let _ = sc.register_conn(b, c, ep4([10, 0, 0, 3], 53));
     }
 }

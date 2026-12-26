@@ -7,7 +7,7 @@ use crate::{
             ApplicationEvent, ApplicationOutput, ApplicationToSelf, SimToApplication,
             SocketToApplication,
         },
-        handles::ConnectionHandle,
+        handles::{ConnectionHandle, ConnectionId},
         id::ApplicationId,
         interface::ApplicationImpl,
     },
@@ -25,7 +25,7 @@ pub struct Application {
     id: ApplicationId,
     socket: HashMap<SocketProtocol, SocketId>,
     socket_by_binds: HashMap<BindId, SocketId>,
-    binds_by_connection: HashMap<ConnectionHandle, BindId>,
+    binds_by_connection: HashMap<ConnectionId, BindId>,
 
     application_impl: Box<dyn ApplicationImpl>,
 }
@@ -70,14 +70,14 @@ impl Application {
                         ApplicationToSocket::Listen(bind) => {
                             self.socket_by_binds.get(&bind.id()).expect("Exists")
                         }
-                        ApplicationToSocket::Connect(bind, _) => {
+                        ApplicationToSocket::Connect(bind, _, _) => {
                             self.socket_by_binds.get(&bind.id()).expect("Exists")
                         }
                         ApplicationToSocket::Unbind(bind) => {
                             &self.socket_by_binds.remove(&bind.id()).expect("Exists")
                         }
                         ApplicationToSocket::Send(conn, _) | ApplicationToSocket::Close(conn) => {
-                            let bind_id = self.binds_by_connection.get(conn).expect("Exists");
+                            let bind_id = self.binds_by_connection.get(&conn.id()).expect("Exists");
                             self.socket_by_binds.get(bind_id).expect("Exists")
                         }
                     };
@@ -125,17 +125,17 @@ impl Application {
                 self.application_impl.on_bound(app_ctx, bind, local)
             }
             SocketToApplication::Connected(bind, conn, remote) => {
-                self.binds_by_connection.insert(conn, bind.id());
+                self.binds_by_connection.insert(conn.id(), bind.id());
                 self.application_impl
                     .on_connected(app_ctx, bind, conn, remote)
             }
             SocketToApplication::Accepted(bind, conn, remote) => {
-                self.binds_by_connection.insert(conn, bind.id());
+                self.binds_by_connection.insert(conn.id(), bind.id());
                 self.application_impl
                     .on_accepted(app_ctx, bind, conn, remote)
             }
             SocketToApplication::Disconnected(conn) => {
-                self.binds_by_connection.remove(&conn);
+                self.binds_by_connection.remove(&conn.id());
                 self.application_impl.on_disconnected(app_ctx, conn)
             }
             SocketToApplication::Received(conn, data) => {

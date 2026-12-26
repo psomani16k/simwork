@@ -18,16 +18,6 @@ impl<T> BindHandle<T> {
     }
 }
 
-impl BindHandle<Bound> {
-    /// only for handles the registry already holds as bound
-    pub(crate) fn from_bound_id(id: BindId) -> Self {
-        BindHandle {
-            id: id,
-            state: PhantomData,
-        }
-    }
-}
-
 impl BindHandle<Unbound> {
     pub fn bind(self) -> BindHandle<Bound> {
         BindHandle {
