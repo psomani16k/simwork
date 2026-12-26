@@ -312,9 +312,9 @@ impl Div<Size> for Size {
 impl Div<Bandwidth> for Size {
     type Output = Duration;
 
+    /// Serialisation time at `rhs`; panics at [`Bandwidth::ZERO`]
     fn div(self, rhs: Bandwidth) -> Self::Output {
-        let dur = (self.0 as u128 * 1_000_000_000_000) / rhs.as_bits_per_sec() as u128;
-        Duration::ps(dur)
+        self.unchecked_transmission_time(rhs)
     }
 }
 
@@ -527,6 +527,85 @@ mod tests {
             Size::carried_in(bw, size.unchecked_transmission_time(bw)),
             Some(size)
         );
+    }
+
+    /// Rates from 1bps to 1Tbps, for grid tests.
+    fn rates() -> [Bandwidth; 7] {
+        [
+            Bandwidth::from_bits_per_sec(1),
+            Bandwidth::from_bits_per_sec(8),
+            Bandwidth::from_kilo_bits_per_sec(1),
+            Bandwidth::from_mega_bits_per_sec(1),
+            Bandwidth::from_giga_bits_per_sec(1),
+            Bandwidth::from_giga_bits_per_sec(10),
+            Bandwidth::from_tera_bits_per_sec(1),
+        ]
+    }
+
+    /// Sizes from empty to 1GiB, for grid tests.
+    fn sizes() -> [Size; 6] {
+        [
+            Size::ZERO,
+            Size::from_bits(1),
+            Size::from_bytes(1),
+            Size::from_bytes(1_500),
+            Size::from_mega_bits(1),
+            Size::from_gibi_bytes(1),
+        ]
+    }
+
+    /// Size / rate at hand-checked points.
+    /// Expect the serialisation delay: an MTU at 1Gbps is 12us.
+    #[test]
+    fn div_bandwidth_known_values() {
+        assert_eq!(
+            Size::from_bytes(1_500) / Bandwidth::from_giga_bits_per_sec(1),
+            Duration::us(12)
+        );
+        assert_eq!(
+            Size::from_mega_bits(1) / Bandwidth::from_mega_bits_per_sec(1),
+            Duration::sec(1)
+        );
+    }
+
+    /// The operator over every size × rate.
+    /// Expect it to agree with `transmission_time` exactly.
+    #[test]
+    fn div_bandwidth_matches_transmission_time() {
+        for bw in rates() {
+            for size in sizes() {
+                assert_eq!(
+                    size / bw,
+                    size.unchecked_transmission_time(bw),
+                    "{size} / {bw}"
+                );
+            }
+        }
+    }
+
+    /// Divide by a dead link.
+    /// Expect the named "zero bandwidth" panic, not a bare divide by zero.
+    #[test]
+    #[should_panic(expected = "zero bandwidth")]
+    fn div_by_zero_bandwidth_panics() {
+        let _ = Size::from_bits(1) / Bandwidth::ZERO;
+    }
+
+    /// `bw * (size / bw)` over every size × rate.
+    /// Expect never more than `size`, losing at most one ps of bits plus one bit.
+    #[test]
+    fn mul_and_div_are_inverse() {
+        for bw in rates() {
+            let slack = bw.as_bits_per_sec().div_ceil(1_000_000_000_000) + 1;
+            for size in sizes() {
+                let back = bw * (size / bw);
+                assert!(back <= size, "{size} at {bw} came back as {back}");
+                assert!(
+                    size.as_bits() - back.as_bits() <= slack,
+                    "{size} at {bw} lost too much: {back}"
+                );
+            }
+        }
     }
 
     #[test]

@@ -317,8 +317,9 @@ impl Mul<Bandwidth> for u64 {
 impl Mul<Duration> for Bandwidth {
     type Output = Size;
 
+    /// Volume carried over `rhs`; panics if it doesn't fit in a `Size`
     fn mul(self, rhs: Duration) -> Self::Output {
-        Size::from_bits(self.0 * rhs.as_ps() as u64)
+        Size::unchecked_carried_in(self, rhs)
     }
 }
 
@@ -627,15 +628,106 @@ mod tests {
         Bandwidth::MAX.unchecked_bits_in(Duration::MAX);
     }
 
-    /// A rate and a span round trip back to the volume that produced them.
+    /// Rates from 1bps to 1Tbps, for grid tests.
+    fn rates() -> [Bandwidth; 7] {
+        [
+            Bandwidth::from_bits_per_sec(1),
+            Bandwidth::from_bits_per_sec(8),
+            Bandwidth::from_kilo_bits_per_sec(1),
+            Bandwidth::from_mega_bits_per_sec(1),
+            Bandwidth::from_giga_bits_per_sec(1),
+            Bandwidth::from_giga_bits_per_sec(10),
+            Bandwidth::from_tera_bits_per_sec(1),
+        ]
+    }
+
+    /// Spans from 1ps to 1h, for grid tests.
+    fn spans() -> [Duration; 7] {
+        [
+            Duration::ps(1),
+            Duration::ns(1),
+            Duration::us(1),
+            Duration::ms(1),
+            Duration::sec(1),
+            Duration::min(1),
+            Duration::hour(1),
+        ]
+    }
+
+    /// Bit counts from empty to 1GiB, for grid tests.
+    const BITS: [u64; 6] = [0, 1, 8, 12_000, 1_000_000, 8_589_934_592];
+
+    /// Most bits a round trip may lose: one ps of truncation at `bw`, plus one bit.
+    fn round_trip_slack(bw: Bandwidth) -> u128 {
+        (bw.as_bits_per_sec() as u128).div_ceil(1_000_000_000_000) + 1
+    }
+
+    /// Serialise then carry back, over every rate × size.
+    /// Expect never more bits than went in, losing at most `round_trip_slack`.
     #[test]
-    fn transmission_time_and_bits_in_are_inverses() {
-        let bw = Bandwidth::from_giga_bits_per_sec(10);
-        let bits = 12_000;
+    fn transmission_time_and_bits_in_round_trip_grid() {
+        for bw in rates() {
+            for bits in BITS {
+                let back = bw.unchecked_bits_in(bw.unchecked_transmission_time(bits));
+                assert!(back <= bits as u128, "{bw} {bits}b came back as {back}b");
+                assert!(
+                    bits as u128 - back <= round_trip_slack(bw),
+                    "{bw} {bits}b lost too much: {back}b"
+                );
+            }
+        }
+    }
+
+    /// Rate × span at hand-checked points.
+    /// Expect bits/s × s, with the ps scale divided out (truncating).
+    #[test]
+    fn mul_duration_known_values() {
+        let mbps = Bandwidth::from_mega_bits_per_sec(1);
+        let gbps = Bandwidth::from_giga_bits_per_sec(1);
+        assert_eq!(mbps * Duration::sec(1), Size::from_mega_bits(1));
         assert_eq!(
-            bw.bits_in(bw.unchecked_transmission_time(bits)),
-            Some(bits as u128)
+            Bandwidth::from_bits_per_sec(8) * Duration::sec(1),
+            Size::from_bytes(1)
         );
+        assert_eq!(gbps * Duration::ms(1), Size::from_mega_bits(1));
+        assert_eq!(gbps * Duration::ns(1), Size::from_bits(1));
+        assert_eq!(
+            Bandwidth::from_kilo_bits_per_sec(1) * Duration::ps(1),
+            Size::ZERO
+        );
+    }
+
+    /// The operator over every rate × span.
+    /// Expect it to agree with `bits_in` exactly.
+    #[test]
+    fn mul_duration_matches_bits_in() {
+        for bw in rates() {
+            for d in spans() {
+                assert_eq!(
+                    (bw * d).as_bits() as u128,
+                    bw.unchecked_bits_in(d),
+                    "{bw} * {d}"
+                );
+            }
+        }
+    }
+
+    /// 10Gbps for an hour, well past where the old u64 product overflowed.
+    /// Expect the exact 3.6e13 bits.
+    #[test]
+    fn mul_duration_no_overflow_at_link_scale() {
+        assert_eq!(
+            (Bandwidth::from_giga_bits_per_sec(10) * Duration::hour(1)).as_bits(),
+            36_000_000_000_000
+        );
+    }
+
+    /// A volume too wide for a `Size`.
+    /// Expect a loud panic, not a wrapped value.
+    #[test]
+    #[should_panic(expected = "overflow a u64")]
+    fn mul_duration_panics_when_too_wide() {
+        let _ = Bandwidth::MAX * Duration::hour(1);
     }
 
     #[test]

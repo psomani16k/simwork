@@ -174,6 +174,34 @@ mod tests {
         assert_eq!(SimTime::default(), SimTime::EPOCH);
     }
 
+    /// Each constructor at 1 unit.
+    /// Expect its absolute pico second count, matching `Duration`'s scale.
+    #[test]
+    fn ladder_matches_raw_ps() {
+        assert_eq!(SimTime::from_ps(1).as_ps(), 1);
+        assert_eq!(SimTime::from_ns(1).as_ps(), 1_000);
+        assert_eq!(SimTime::from_us(1).as_ps(), 1_000_000);
+        assert_eq!(SimTime::from_ms(1).as_ps(), 1_000_000_000);
+        assert_eq!(SimTime::from_sec(1).as_ps(), 1_000_000_000_000);
+        assert_eq!(SimTime::from_min(1).as_ps(), 60_000_000_000_000);
+        assert_eq!(SimTime::from_hour(1).as_ps(), 3_600_000_000_000_000);
+        assert_eq!(SimTime::from_hour(1).since_epoch(), Duration::hour(1));
+    }
+
+    /// Build each unit from n, read it back in the same unit.
+    /// Expect n unchanged.
+    #[test]
+    fn as_unit_round_trips_grid() {
+        for n in [0u32, 1, 7, 1_000] {
+            let w = n as u64;
+            assert_eq!(SimTime::from_ps(n as u128).as_ps(), n as u128);
+            assert_eq!(SimTime::from_ns(w).as_ns(), n as u128);
+            assert_eq!(SimTime::from_us(w).as_us(), n as u128);
+            assert_eq!(SimTime::from_ms(w).as_ms(), n as u128);
+            assert_eq!(SimTime::from_sec(n).as_sec(), n as u128);
+        }
+    }
+
     /// A `u64` of pico seconds tops out at ~5124 hours, so the wide
     /// constructors are what the `u128` field buys.
     #[test]

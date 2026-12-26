@@ -206,6 +206,33 @@ mod tests {
         assert_eq!(Duration::sec(1).as_ps(), 1_000_000_000_000);
     }
 
+    /// Each constructor at 1 unit.
+    /// Expect its absolute pico second count, pinning the scale and not just the ratios.
+    #[test]
+    fn ladder_matches_raw_ps() {
+        assert_eq!(Duration::ps(1).as_ps(), 1);
+        assert_eq!(Duration::ns(1).as_ps(), 1_000);
+        assert_eq!(Duration::us(1).as_ps(), 1_000_000);
+        assert_eq!(Duration::ms(1).as_ps(), 1_000_000_000);
+        assert_eq!(Duration::sec(1).as_ps(), 1_000_000_000_000);
+        assert_eq!(Duration::min(1).as_ps(), 60_000_000_000_000);
+        assert_eq!(Duration::hour(1).as_ps(), 3_600_000_000_000_000);
+    }
+
+    /// Build each unit from n, read it back in the same unit.
+    /// Expect n unchanged.
+    #[test]
+    fn as_unit_round_trips_grid() {
+        for n in [0u32, 1, 7, 1_000] {
+            let w = n as u64;
+            assert_eq!(Duration::ps(n as u128).as_ps(), n as u128);
+            assert_eq!(Duration::ns(w).as_ns(), n as u128);
+            assert_eq!(Duration::us(w).as_us(), n as u128);
+            assert_eq!(Duration::ms(w).as_ms(), n as u128);
+            assert_eq!(Duration::sec(n).as_sec(), n as u128);
+        }
+    }
+
     /// A `u64` of pico seconds tops out at ~5124 hours, so the wide
     /// constructors are what the `u128` field buys.
     #[test]
