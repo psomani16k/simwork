@@ -45,7 +45,7 @@ pub enum SocketToApplicationErr {
     EndpointInUse(BindHandle<Unbound>, Endpoint),
     /// ephemeral bind found no free port
     NoPortAvailable(BindHandle<Unbound>),
-    Unreachable(BindHandle<Bound>),
+    Unreachable(ConnectionHandle),
 }
 
 /// Everything an application can produce, grouped by who receives it.

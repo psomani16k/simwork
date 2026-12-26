@@ -101,7 +101,7 @@ impl SocketImpl for UdpSocket {
             match ctx.source_ip_for(remote.ip()) {
                 Some(ip) => ip,
                 None => {
-                    let err = SocketToApplicationErr::Unreachable(bind);
+                    let err = SocketToApplicationErr::Unreachable(conn);
                     return vec![(
                         Duration::ZERO,
                         SocketOutput::ToApplication(SocketToApplication::Error(err)),

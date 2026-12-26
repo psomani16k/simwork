@@ -72,6 +72,28 @@ impl IpAddress {
             IpAddress::Ipv6(_) => Self::Ipv6(Ipv6Address::UNSPECIFIED),
         }
     }
+
+    pub fn conflicts_with(&self, ip: Self) -> bool {
+        match (*self, ip) {
+            (IpAddress::Ipv4(s), IpAddress::Ipv4(o)) => {
+                s == o || s.is_unspecified() || o.is_unspecified()
+            }
+            (IpAddress::Ipv6(s), IpAddress::Ipv6(o)) => {
+                s == o || s.is_unspecified() || o.is_unspecified()
+            }
+            (IpAddress::Ipv4(_), IpAddress::Ipv6(_)) => false,
+            (IpAddress::Ipv6(_), IpAddress::Ipv4(_)) => false,
+        }
+    }
+
+    pub fn can_accept(&self, ip: Self) -> bool {
+        match (*self, ip) {
+            (IpAddress::Ipv4(s), IpAddress::Ipv4(o)) => s == o || s.is_unspecified(),
+            (IpAddress::Ipv6(s), IpAddress::Ipv6(o)) => s == o || s.is_unspecified(),
+            (IpAddress::Ipv4(_), IpAddress::Ipv6(_)) => todo!(),
+            (IpAddress::Ipv6(_), IpAddress::Ipv4(_)) => todo!(),
+        }
+    }
 }
 
 /// The name a socket is reachable by, and the widest address vocabulary the

@@ -106,8 +106,8 @@ impl Socket {
                             SocketToApplicationErr::NoPortAvailable(bind) => {
                                 self.app_bounds.get(&bind.id()).expect("Exists")
                             }
-                            SocketToApplicationErr::Unreachable(bind) => {
-                                self.app_bounds.get(&bind.id()).expect("Exists")
+                            SocketToApplicationErr::Unreachable(conn) => {
+                                self.app_connections.get(&conn).expect("Exists")
                             }
                         },
                     };
