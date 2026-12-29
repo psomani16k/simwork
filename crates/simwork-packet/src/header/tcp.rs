@@ -22,9 +22,11 @@
 
 use std::ops::{Index, IndexMut};
 
-use crate::{Packet, Wrap, data::PacketData, header::Header, id::PacketId, trailer::Trailer};
+use crate::{
+    Packet, Wrap, checksum, data::PacketData, header::Header, id::PacketId, trailer::Trailer,
+};
 use simwork_util::{
-    address::Port,
+    address::{IpAddress, Port},
     size::{Size, SizeOf},
 };
 
@@ -51,6 +53,27 @@ impl TcpHeader {
     const FIN: u8 = 0x01;
     const SYN: u8 = 0x02;
     const ACK: u8 = 0x10;
+    const PROTOCOL: u32 = 6;
+
+    /// Pseudo-header + header + payload must sum to all-ones; unlike UDP, TCP has no "no checksum"
+    pub fn verify(&self, src: IpAddress, dst: IpAddress, payload: &PacketData) -> bool {
+        let len = (self.size() + payload.size()).as_bytes() as u32;
+        let seed = match (src, dst) {
+            (IpAddress::Ipv4(s), IpAddress::Ipv4(d)) => {
+                checksum::sum(s.octets().into_iter().chain(d.octets()), Self::PROTOCOL + len)
+            }
+            (IpAddress::Ipv6(s), IpAddress::Ipv6(d)) => {
+                checksum::sum(s.octets().into_iter().chain(d.octets()), Self::PROTOCOL + len)
+            }
+            _ => panic!("TCP checksum across IP families {src:?} -> {dst:?}"),
+        };
+        let header = Into::<Vec<u8>>::into(*self).into_iter();
+        let total = match payload {
+            PacketData::Data(d) => checksum::sum(header.chain(d.iter().copied()), seed),
+            PacketData::Packet(p) => checksum::sum(header.chain(p.bytes()), seed),
+        };
+        checksum::fold(total) == 0xffff
+    }
 
     pub fn source_port(&self) -> Port {
         Port::Tcp(u16::from_be_bytes(self.source_port))
@@ -68,6 +91,10 @@ impl TcpHeader {
         u32::from_be_bytes(self.seq_number)
     }
 
+    pub fn ack_number(&self) -> u32 {
+        u32::from_be_bytes(self.ack_number)
+    }
+
     pub fn set_src_port(&mut self, port: u16) {
         self.source_port = port.to_be_bytes();
     }
@@ -78,6 +105,14 @@ impl TcpHeader {
 
     pub fn set_syn(&mut self) {
         self.flags |= Self::SYN;
+    }
+
+    pub fn set_seq_number(&mut self, seq: u32) {
+        self.seq_number = seq.to_be_bytes();
+    }
+
+    pub fn set_ack_number(&mut self, ack: u32) {
+        self.ack_number = ack.to_be_bytes();
     }
 
     /// Sets the ACK flag and the ACK number: the next sequence number expected

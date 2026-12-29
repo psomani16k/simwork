@@ -1,10 +1,9 @@
 use crate::{
     application::{
-        events::{ApplicationOutput, SocketToApplicationErr},
+        events::{ApplicationErr, ApplicationOutput},
         handles::{Connected, ConnectionHandle, Disconnected},
     },
-    context::application::AppCtx,
-    socket::handles::{BindHandle, Bound},
+    context::{application::AppCtx, bind::BindId},
 };
 use simwork_util::{address::Endpoint, duration::Duration, id::CallbackId, size::Size};
 
@@ -22,14 +21,14 @@ pub trait ApplicationImpl {
     fn on_bound(
         &mut self,
         ctx: &mut AppCtx,
-        bind: BindHandle<Bound>,
+        bind: BindId,
         local: Endpoint,
     ) -> Vec<(Duration, ApplicationOutput)>;
 
     fn on_connected(
         &mut self,
         ctx: &mut AppCtx,
-        bind: BindHandle<Bound>,
+        bind: BindId,
         conn: ConnectionHandle<Connected>,
         remote: Endpoint,
     ) -> Vec<(Duration, ApplicationOutput)>;
@@ -37,7 +36,7 @@ pub trait ApplicationImpl {
     fn on_accepted(
         &mut self,
         ctx: &mut AppCtx,
-        bind: BindHandle<Bound>,
+        bind: BindId,
         conn: ConnectionHandle<Connected>,
         remote: Endpoint,
     ) -> Vec<(Duration, ApplicationOutput)>;
@@ -67,7 +66,7 @@ pub trait ApplicationImpl {
     fn on_receive_from(
         &mut self,
         ctx: &mut AppCtx,
-        bind: BindHandle<Bound>,
+        bind: BindId,
         from: Endpoint,
         data: Vec<u8>,
     ) -> Vec<(Duration, ApplicationOutput)>;
@@ -75,6 +74,6 @@ pub trait ApplicationImpl {
     fn on_socket_error(
         &mut self,
         ctx: &mut AppCtx,
-        err: SocketToApplicationErr,
+        err: ApplicationErr,
     ) -> Vec<(Duration, ApplicationOutput)>;
 }

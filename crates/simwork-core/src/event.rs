@@ -1,9 +1,9 @@
 use crate::{
-    application::{events::ApplicationEvent, id::ApplicationId},
-    channel::{events::ChannelEvent, id::ChannelId},
-    device::{events::DeviceEvent, id::DeviceId},
-    node::{events::NodeEvent, id::NodeId},
-    socket::{events::SocketEvent, id::SocketId},
+    application::{events::ApplicationEvent, id::ApplicationLayerId},
+    link::{events::LinkEvent, id::LinkLayerId},
+    network::{events::NetworkEvent, id::NetworkLayerId},
+    physical::{events::PhysicalEvent, id::PhysicalLayerId},
+    transport::{events::TransportLayerEvent, id::TransportLayerId},
 };
 use simwork_util::{id::Id, time::SimTime};
 
@@ -51,9 +51,9 @@ impl From<Id> for EventId {
 }
 
 pub enum EventType {
-    ToApplication(ApplicationId, ApplicationEvent),
-    ToSocket(SocketId, SocketEvent),
-    ToNode(NodeId, NodeEvent),
-    ToDevice(DeviceId, DeviceEvent),
-    ToChannel(ChannelId, ChannelEvent),
+    ToApplication(ApplicationLayerId, ApplicationEvent),
+    ToTransport(TransportLayerId, TransportLayerEvent),
+    ToNetwork(NetworkLayerId, NetworkEvent),
+    ToLink(LinkLayerId, LinkEvent),
+    ToPhysical(PhysicalLayerId, PhysicalEvent),
 }

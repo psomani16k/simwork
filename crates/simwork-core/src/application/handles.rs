@@ -1,6 +1,6 @@
 use std::marker::PhantomData;
 
-use simwork_util::id::Id;
+use simwork_util::{address::Endpoint, id::Id};
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ConnectionId(Id);
@@ -14,6 +14,8 @@ impl From<Id> for ConnectionId {
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ConnectionHandle<T> {
     id: ConnectionId,
+    local: Option<Endpoint>,
+    remote: Endpoint,
     state: PhantomData<T>,
 }
 
@@ -23,24 +25,16 @@ impl<T> ConnectionHandle<T> {
     }
 }
 
-impl From<Id> for ConnectionHandle<Disconnected> {
-    fn from(value: Id) -> Self {
-        ConnectionHandle {
-            id: ConnectionId::from(value),
-            state: PhantomData,
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Connected;
 
 impl ConnectionHandle<Connected> {
-    pub fn disconnect(self) -> ConnectionHandle<Disconnected> {
-        ConnectionHandle {
-            id: self.id(),
-            state: PhantomData,
-        }
+    pub fn local_endpoint(&self) -> Endpoint {
+        self.local.unwrap()
+    }
+
+    pub fn remote_endpoint(&self) -> Endpoint {
+        self.remote
     }
 }
 
@@ -48,9 +42,19 @@ impl ConnectionHandle<Connected> {
 pub struct Disconnected;
 
 impl ConnectionHandle<Disconnected> {
-    pub fn connect(self) -> ConnectionHandle<Connected> {
+    pub fn new(id: ConnectionId, remote: Endpoint) -> Self {
+        ConnectionHandle {
+            id,
+            local: None,
+            remote,
+            state: PhantomData,
+        }
+    }
+    pub fn connect(self, local: Endpoint) -> ConnectionHandle<Connected> {
         ConnectionHandle {
             id: self.id(),
+            local: Some(local),
+            remote: self.remote,
             state: PhantomData,
         }
     }

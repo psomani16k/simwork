@@ -1,10 +1,10 @@
 use simwork_util::id::Id;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
-pub struct ApplicationId(Id);
+pub struct ApplicationLayerId(Id);
 
-impl From<Id> for ApplicationId {
+impl From<Id> for ApplicationLayerId {
     fn from(id: Id) -> Self {
-        ApplicationId(id)
+        ApplicationLayerId(id)
     }
 }

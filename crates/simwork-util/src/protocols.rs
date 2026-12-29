@@ -1,12 +1,12 @@
 use crate::address::{Endpoint, Port};
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
-pub enum SocketProtocol {
+pub enum TransportLayerProtocol {
     Tcp,
     Udp,
 }
 
-impl From<Endpoint> for SocketProtocol {
+impl From<Endpoint> for TransportLayerProtocol {
     fn from(value: Endpoint) -> Self {
         match value.port() {
             Port::Tcp(_) => Self::Tcp,
@@ -16,7 +16,7 @@ impl From<Endpoint> for SocketProtocol {
 }
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
-pub enum NodeProtocol {
+pub enum NetworkLayerProtocol {
     Ipv4,
     Ipv6,
     Arp,
