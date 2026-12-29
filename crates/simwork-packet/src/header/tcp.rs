@@ -50,7 +50,12 @@ pub struct TcpHeader {
 impl TcpHeader {
     const FIN: u8 = 0x01;
     const SYN: u8 = 0x02;
+    const RST: u8 = 0x04;
+    const PSH: u8 = 0x08;
     const ACK: u8 = 0x10;
+    const URG: u8 = 0x20;
+    const ECE: u8 = 0x40;
+    const CWR: u8 = 0x80;
 
     pub fn source_port(&self) -> Port {
         Port::Tcp(u16::from_be_bytes(self.source_port))
@@ -76,6 +81,58 @@ impl TcpHeader {
         self.dest_port = port.to_be_bytes();
     }
 
+    pub fn set_seq_number(&mut self, seq_number: u32) {
+        self.seq_number = seq_number.to_be_bytes();
+    }
+
+    /// `None` unless ACK is set.
+    pub fn ack_number(&self) -> Option<u32> {
+        self.is_ack()
+            .then(|| u32::from_be_bytes(self.ack_number))
+    }
+
+    pub fn window(&self) -> u16 {
+        u16::from_be_bytes(self.window)
+    }
+
+    pub fn set_window(&mut self, window: u16) {
+        self.window = window.to_be_bytes();
+    }
+
+    pub fn checksum(&self) -> u16 {
+        u16::from_be_bytes(self.checksum)
+    }
+
+    pub fn set_checksum(&mut self, checksum: u16) {
+        self.checksum = checksum.to_be_bytes();
+    }
+
+    /// `None` unless URG is set.
+    pub fn urgent_pointer(&self) -> Option<u16> {
+        self.is_urg()
+            .then(|| u16::from_be_bytes(self.urgent_pointer))
+    }
+
+    /// Header length in bytes, options included.
+    pub fn header_len(&self) -> usize {
+        (self.data_offset_reserved >> 4) as usize * 4
+    }
+
+    pub fn options(&self) -> &[u8] {
+        &self.options.buf[..self.options.len as usize]
+    }
+
+    /// Zero-pads to a 4-byte boundary and updates the data offset; panics over 40 bytes.
+    pub fn set_options(&mut self, options: &[u8]) {
+        assert!(options.len() <= 40, "tcp options exceed 40 bytes");
+        let len = options.len().next_multiple_of(4);
+        self.options.buf = [0; 40];
+        self.options.buf[..options.len()].copy_from_slice(options);
+        self.options.len = len as u8;
+        self.data_offset_reserved =
+            (((20 + len) / 4) as u8) << 4 | (self.data_offset_reserved & 0x0f);
+    }
+
     pub fn set_syn(&mut self) {
         self.flags |= Self::SYN;
     }
@@ -91,6 +148,28 @@ impl TcpHeader {
         self.flags |= Self::FIN;
     }
 
+    pub fn set_rst(&mut self) {
+        self.flags |= Self::RST;
+    }
+
+    pub fn set_psh(&mut self) {
+        self.flags |= Self::PSH;
+    }
+
+    /// Sets the URG flag and the urgent pointer.
+    pub fn set_urg(&mut self, urgent_pointer: u16) {
+        self.flags |= Self::URG;
+        self.urgent_pointer = urgent_pointer.to_be_bytes();
+    }
+
+    pub fn set_ece(&mut self) {
+        self.flags |= Self::ECE;
+    }
+
+    pub fn set_cwr(&mut self) {
+        self.flags |= Self::CWR;
+    }
+
     pub fn is_syn(&self) -> bool {
         self.flags & Self::SYN != 0
     }
@@ -101,6 +180,26 @@ impl TcpHeader {
 
     pub fn is_fin(&self) -> bool {
         self.flags & Self::FIN != 0
+    }
+
+    pub fn is_rst(&self) -> bool {
+        self.flags & Self::RST != 0
+    }
+
+    pub fn is_psh(&self) -> bool {
+        self.flags & Self::PSH != 0
+    }
+
+    pub fn is_urg(&self) -> bool {
+        self.flags & Self::URG != 0
+    }
+
+    pub fn is_ece(&self) -> bool {
+        self.flags & Self::ECE != 0
+    }
+
+    pub fn is_cwr(&self) -> bool {
+        self.flags & Self::CWR != 0
     }
 }
 
