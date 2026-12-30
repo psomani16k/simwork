@@ -75,7 +75,8 @@ impl SimCtx {
     // callbacks
 
     pub fn register_callback(&mut self, callback: CallbackId, event: EventId) {
-        self.callbacks.insert(callback, event);
+        let old = self.callbacks.insert(callback, event);
+        assert!(old.is_none(), "CallbackId is already scheduled");
     }
 
     pub fn forget_callback(&mut self, callback: CallbackId) {
