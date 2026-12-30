@@ -19,3 +19,9 @@ pub struct ConnectionMetadata {
     pub connected: bool,
 }
 
+pub trait ConnectionLookup {
+    fn bind_from_conn(&self, conn: ConnectionId) -> BindId;
+    fn local_endpoint_from_conn(&self, conn: ConnectionId) -> Endpoint;
+    fn remote_endpoint_from_conn(&self, conn: ConnectionId) -> Endpoint;
+    fn is_connected(&self, conn: ConnectionId) -> bool;
+}

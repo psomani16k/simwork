@@ -2,14 +2,17 @@ use crate::{network::events::LinkToNetwork, physical::events::LinkToPhysical};
 use simwork_packet::Packet;
 use simwork_util::{address::MacAddress, protocols::NetworkLayerProtocol};
 
+#[derive(Debug)]
 pub enum LinkEvent {
     FromSelf(LinkToSelf),
     FromNetwork(NetworkToLink),
     FromPhysical(PhysicalToLink),
 }
 
+#[derive(Debug)]
 pub enum LinkToSelf {}
 
+#[derive(Debug)]
 pub enum NetworkToLink {
     Send(
         Packet,
@@ -18,6 +21,7 @@ pub enum NetworkToLink {
     ),
 }
 
+#[derive(Debug)]
 pub enum PhysicalToLink {
     Data(Packet),
     ReadyToTransmit,

@@ -92,10 +92,22 @@ impl SimCtx {
         md.state = BindState::Failed;
     }
 
+    pub fn set_bind_unbound(&mut self, id: BindId) {
+        let md = self
+            .binds
+            .get_mut(&id)
+            .expect("A Bind should exist if it is being registered");
+        assert!(md.state == BindState::Bound);
+        md.state = BindState::Unbound;
+        if md.connections.is_empty() {
+            self.forget_bind(id);
+        }
+    }
+
     pub fn forget_bind(&mut self, id: BindId) {
         assert!(self.binds.contains_key(&id));
         let md = self.binds.get(&id).unwrap();
-        assert!(md.state == BindState::Failed || md.state == BindState::Bound);
+        assert!(md.state == BindState::Failed || md.state == BindState::Unbound);
         self.binds.remove(&id);
     }
 
@@ -109,6 +121,13 @@ impl SimCtx {
 
     pub fn requested_endpoint_for_bind(&self, id: BindId) -> Option<Endpoint> {
         self.binds.get(&id).map(|md| md.requested)
+    }
+
+    pub fn is_bound(&self, id: BindId) -> bool {
+        self.binds
+            .get(&id)
+            .map(|md| md.state == BindState::Bound)
+            .unwrap_or(false)
     }
 
     // connection
@@ -130,8 +149,19 @@ impl SimCtx {
     }
 
     pub fn forget_conn(&mut self, id: ConnectionId) {
-        assert!(self.connections.contains_key(&id));
-        self.connections.remove(&id);
+        assert!(
+            self.connections.contains_key(&id),
+            "Tried to remove a connection that doesn't exist"
+        );
+        let md = self.connections.remove(&id).unwrap();
+        let bind_md = self
+            .binds
+            .get_mut(&md.bind)
+            .expect("Bind should exist for a connection that is in removal");
+        bind_md.connections.remove(&id);
+        if bind_md.connections.is_empty() && bind_md.state == BindState::Unbound {
+            self.forget_bind(md.bind);
+        }
     }
 
     pub fn unregister_conn(&mut self, id: ConnectionId) {
@@ -142,5 +172,10 @@ impl SimCtx {
     pub fn application_for_conn(&self, conn: ConnectionId) -> Option<ApplicationLayerId> {
         let bind = self.connections.get(&conn).map(|md| md.bind)?;
         self.application_for_bind(bind)
+    }
+
+    pub fn transport_for_conn(&self, conn: ConnectionId) -> Option<TransportLayerId> {
+        let bind = self.connections.get(&conn).map(|md| md.bind)?;
+        self.transport_for_bind(bind)
     }
 }

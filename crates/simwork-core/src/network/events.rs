@@ -3,24 +3,29 @@ use simwork_packet::Packet;
 use simwork_util::address::{Endpoint, IpAddress, MacAddress};
 use simwork_util::protocols::TransportLayerProtocol;
 
+#[derive(Debug)]
 pub enum NetworkEvent {
     FromSelf(NetworkToSelf),
     FromTransport(TransportToNetwork),
     FromLink(LinkToNetwork),
 }
 
+#[derive(Debug)]
 pub enum NetworkToSelf {}
 
+#[derive(Debug)]
 pub enum TransportToNetwork {
     Send(Packet, IpAddress),
     Error(TransportToNetworkErr),
 }
 
+#[derive(Debug)]
 pub enum TransportToNetworkErr {
     /// (packet, local, remote)
     PortUnreachable(Packet, Endpoint, Endpoint),
 }
 
+#[derive(Debug)]
 pub enum LinkToNetwork {
     Data(Packet),
 }

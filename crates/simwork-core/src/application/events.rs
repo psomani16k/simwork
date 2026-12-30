@@ -5,6 +5,7 @@ use crate::{
 use simwork_util::{address::Endpoint, id::CallbackId, size::Size};
 
 /// Everything that can be delivered to an application, grouped by who sent it.
+#[derive(Debug)]
 pub enum ApplicationEvent {
     FromSelf(ApplicationToSelf),
     FromSim(SimToApplication),
@@ -12,6 +13,7 @@ pub enum ApplicationEvent {
     FromTransport(TransportToApplication),
 }
 
+#[derive(Debug)]
 pub enum SimToApplication {
     Start,
     Stop,
@@ -47,18 +49,15 @@ pub enum ApplicationErr {
     NoPortAvailable(BindId),
     /// bind IP isn't local
     AddressNotAvailable(BindId, Endpoint),
-    /// EACCES, e.g. privileged port
-    PermissionDenied(BindId, Endpoint),
-    /// a queued conn died before accept
-    ConnectionAborted(BindId),
     /// UDP send with no destination
     DestinationRequired(BindId),
     /// EBADF
-    BadHandle(BindId),
+    BadBind(BindId),
     /// EINVAL
     InvalidArgument(BindId),
     /// EOPNOTSUPP
     NotSupported(BindId),
+    BadConnection(ConnectionId),
     /// no route to host; conn is dead
     HostUnreachable(ConnectionId),
     /// no route to network; conn is dead

@@ -35,7 +35,11 @@ pub trait ApplicationImpl {
     ) -> Vec<(Duration, ApplicationOutput)>;
 
     /// `conn` is dead once this returns
-    fn on_disconnected(&mut self, ctx: &mut AppCtx, conn: ConnectionId) -> Vec<(Duration, ApplicationOutput)>;
+    fn on_disconnected(
+        &mut self,
+        ctx: &mut AppCtx,
+        conn: ConnectionId,
+    ) -> Vec<(Duration, ApplicationOutput)>;
 
     /// fill `buf` and return how much was written; zero sends nothing
     fn on_sendable(
@@ -45,8 +49,12 @@ pub trait ApplicationImpl {
         buf: &mut [u8],
     ) -> (Duration, Size);
 
-    fn on_receive(&mut self, ctx: &mut AppCtx, data: Vec<u8>)
-    -> Vec<(Duration, ApplicationOutput)>;
+    fn on_receive(
+        &mut self,
+        ctx: &mut AppCtx,
+        conn: ConnectionId,
+        data: Vec<u8>,
+    ) -> Vec<(Duration, ApplicationOutput)>;
 
     fn on_receive_from(
         &mut self,

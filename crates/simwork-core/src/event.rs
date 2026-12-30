@@ -7,6 +7,7 @@ use crate::{
 };
 use simwork_util::{id::Id, time::SimTime};
 
+#[derive(Debug)]
 pub struct Event {
     id: EventId,
     timestamp: SimTime,
@@ -50,6 +51,7 @@ impl From<Id> for EventId {
     }
 }
 
+#[derive(Debug)]
 pub enum EventType {
     ToApplication(ApplicationLayerId, ApplicationEvent),
     ToTransport(TransportLayerId, TransportLayerEvent),

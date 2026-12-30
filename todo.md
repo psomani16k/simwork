@@ -1,10 +1,14 @@
 # TODO
 
-- [ ] Make `ConnectionHandle::disconnect` and `::connect` inaccessible from `simwork-apps` and other non-context users
-  - Today both are `pub`, so an app can call `disconnect()` on a copied `Connected` handle and reuse a live id in `Connect`, or call `connect()` on a dead handle and `Send` on it
-  - All current callers are in `crates/simwork-core/src/context/socket.rs`, so `pub(crate)` is enough
+- [x] ~~Hide `ConnectionHandle::connect`/`disconnect`~~: obsolete, `ConnectionHandle` was replaced by `ConnectionId`
 
-- [ ] Drop `binds_by_connection` entry in `ApplicationLayer` on terminal socket errors (`HostUnreachable`, `NetworkUnreachable`, `Refused`, `Reset`, `TimedOut`, `BrokenPipe`, `NotConnected`)
+- [ ] Error handling between the application and transport layers
+  - Connection errors in `TransportLayer::app_from_application_err` are `todo!()`; route them with `application_for_conn`
+  - Terminal errors (`HostUnreachable`, `NetworkUnreachable`, `Refused`, `Reset`, `TimedOut`, `BrokenPipe`) must also forget the connection (was: drop `binds_by_connection`)
+
+- [ ] Fill in `local` in both `new_connection` methods (`AppCtx`, `TranCtx`) from the network layer's ctx, with the transport <-> network work
+
+- [ ] Small leak: a connection created with `AppCtx::new_connection` but never sent `Connect` is never forgotten, so its bind isn't either
 
 - [ ] Stop application impls (and other layers' impls) from sending themselves an error; only the layer wrappers should be able to
   - Today `ApplicationOutput::ToSelf(ApplicationToSelf::Error(..))` is public, so an impl can return it

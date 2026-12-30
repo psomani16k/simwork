@@ -1,6 +1,11 @@
+use std::collections::HashSet;
+
 use simwork_util::{address::Endpoint, id::Id};
 
-use crate::{application::id::ApplicationLayerId, transport::id::TransportLayerId};
+use crate::{
+    application::id::ApplicationLayerId, context::connection::ConnectionId,
+    transport::id::TransportLayerId,
+};
 
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub struct BindId(Id);
@@ -16,6 +21,7 @@ pub struct BindMetadata {
     pub application: ApplicationLayerId,
     pub requested: Endpoint,
     pub state: BindState,
+    pub connections: HashSet<ConnectionId>,
 
     // assigned when the bind request is successfully registered
     pub transport: Option<TransportLayerId>,

@@ -1,10 +1,12 @@
+use std::collections::HashSet;
+
 use simwork_util::address::Endpoint;
 
 use crate::{
     application::id::ApplicationLayerId,
     context::{
         bind::{BindLookup, BindMetadata, BindState},
-        connection::{ConnectionId, ConnectionMetadata},
+        connection::{ConnectionId, ConnectionLookup, ConnectionMetadata},
         view::ViewCtx,
     },
 };
@@ -35,6 +37,7 @@ impl AppCtx<'_> {
             requested: ep,
             assigned: None,
             state: BindState::Unbound,
+            connections: HashSet::new(),
         };
         self.sim_ctx.binds.insert(id, bind);
         id
@@ -46,9 +49,22 @@ impl AppCtx<'_> {
             id,
             remote,
             bind,
+            // comes from the network layer's ctx; fill in with the transport <-> network work
             local: todo!(),
             connected: false,
         };
+        {
+            let bind_md = self
+                .sim_ctx
+                .binds
+                .get_mut(&bind)
+                .expect("Connection creation needs an active bind");
+            assert!(
+                bind_md.state == BindState::Bound,
+                "Tried to connect using an unbound bind"
+            );
+            bind_md.connections.insert(id);
+        }
         self.sim_ctx.connections.insert(id, conn);
         id
     }
@@ -57,5 +73,39 @@ impl AppCtx<'_> {
 impl BindLookup for AppCtx<'_> {
     fn requested_endpoint(&self, id: BindId) -> Option<Endpoint> {
         self.sim_ctx.binds.get(&id).map(|md| md.requested)
+    }
+}
+
+impl ConnectionLookup for AppCtx<'_> {
+    fn bind_from_conn(&self, conn: ConnectionId) -> BindId {
+        self.sim_ctx
+            .connections
+            .get(&conn)
+            .map(|md| md.bind)
+            .expect("Cannot have an active connection without an bind")
+    }
+
+    fn local_endpoint_from_conn(&self, conn: ConnectionId) -> Endpoint {
+        self.sim_ctx
+            .connections
+            .get(&conn)
+            .map(|md| md.local)
+            .expect("No call to this function after connection is removed")
+    }
+
+    fn remote_endpoint_from_conn(&self, conn: ConnectionId) -> Endpoint {
+        self.sim_ctx
+            .connections
+            .get(&conn)
+            .map(|md| md.remote)
+            .expect("No call to this function after connection is removed")
+    }
+
+    fn is_connected(&self, conn: ConnectionId) -> bool {
+        self.sim_ctx
+            .connections
+            .get(&conn)
+            .map(|md| md.connected)
+            .expect("No call to this function after connection is removed")
     }
 }

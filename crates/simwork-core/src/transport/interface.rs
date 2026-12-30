@@ -1,6 +1,6 @@
 use crate::{
     application::events::ApplicationErr,
-    context::{bind::BindId, transport::TranCtx},
+    context::{bind::BindId, connection::ConnectionId, transport::TranCtx},
     transport::events::TransportOutput,
 };
 use simwork_packet::Packet;
@@ -30,14 +30,22 @@ pub trait TransportLayerImpl {
     fn connect(
         &mut self,
         ctx: &mut TranCtx,
-        bind: BindId,
-        remote: Endpoint,
+        conn: ConnectionId,
     ) -> Vec<(Duration, TransportOutput)>;
 
     /// Send on a connection: its endpoints are fixed
-    fn send(&mut self, ctx: &mut TranCtx, data: Vec<u8>) -> Vec<(Duration, TransportOutput)>;
+    fn send(
+        &mut self,
+        ctx: &mut TranCtx,
+        conn: ConnectionId,
+        data: Vec<u8>,
+    ) -> Vec<(Duration, TransportOutput)>;
 
-    fn close(&mut self, ctx: &mut TranCtx) -> Vec<(Duration, TransportOutput)>;
+    fn disconnect(
+        &mut self,
+        ctx: &mut TranCtx,
+        conn: ConnectionId,
+    ) -> Vec<(Duration, TransportOutput)>;
 
     fn unbind(&mut self, ctx: &mut TranCtx, bind: BindId) -> Vec<(Duration, TransportOutput)>;
 

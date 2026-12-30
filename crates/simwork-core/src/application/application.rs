@@ -11,6 +11,7 @@ use crate::{
     event::EventType,
     transport::events::{ApplicationToTransport, TransportLayerEvent},
 };
+use simwork_packet::data;
 use simwork_util::{duration::Duration, time::SimTime};
 
 pub struct ApplicationLayer {
@@ -93,7 +94,8 @@ impl ApplicationLayer {
                 e
             }
             TransportToApplication::Received(conn, data) => {
-                todo!()
+                self.layer_impl
+                    .on_receive(&mut ctx.view(self.id), conn, data)
             }
             TransportToApplication::Error(err) => {
                 self.layer_impl.on_error(&mut ctx.view(self.id), err)
@@ -106,6 +108,10 @@ impl ApplicationLayer {
                 if filled.is_zero() {
                     return vec![];
                 }
+                assert!(
+                    filled <= available,
+                    "on_sendable returned more than the buffer holds"
+                );
                 data.truncate(filled.as_bytes() as usize);
                 let event_data =
                     ApplicationOutput::ToTransport(ApplicationToTransport::Send(handle, data));
@@ -116,7 +122,7 @@ impl ApplicationLayer {
 
     fn sim_event(
         &self,
-        ctx: &SimCtx,
+        ctx: &mut SimCtx,
         delay: Duration,
         event: ApplicationOutput,
     ) -> Vec<(SimTime, EventType)> {
@@ -134,16 +140,19 @@ impl ApplicationLayer {
                             ApplicationToTransport::Bind(id),
                         ),
                     ),
-                    None => EventType::ToApplication(
-                        self.id,
-                        ApplicationEvent::FromSelf(ApplicationToSelf::Error(
-                            ApplicationErr::NotSupported(id),
-                        )),
-                    ),
+                    None => {
+                        ctx.set_bind_failed(id);
+                        EventType::ToApplication(
+                            self.id,
+                            ApplicationEvent::FromSelf(ApplicationToSelf::Error(
+                                ApplicationErr::NotSupported(id),
+                            )),
+                        )
+                    }
                 }
             }
             ApplicationOutput::ToTransport(ApplicationToTransport::Listen(bind)) => {
-                let trans_id = ctx.transport_for_bind(bind);
+                let trans_id = ctx.transport_for_bind(bind).filter(|_| ctx.is_bound(bind));
                 if let Some(trans) = trans_id {
                     EventType::ToTransport(
                         trans,
@@ -156,34 +165,101 @@ impl ApplicationLayer {
                     EventType::ToApplication(
                         self.id,
                         ApplicationEvent::FromSelf(ApplicationToSelf::Error(
-                            ApplicationErr::BadHandle(bind),
+                            ApplicationErr::BadBind(bind),
                         )),
                     )
                 }
             }
-            ApplicationOutput::ToTransport(ApplicationToTransport::Connect(bind, ep)) => {
-                let trans_id = ctx.transport_for_bind(bind);
+            ApplicationOutput::ToTransport(ApplicationToTransport::Connect(conn)) => {
+                // the conn outlives an `Unbind` until it is disconnected
+                let trans_id = ctx
+                    .connections
+                    .get(&conn)
+                    .filter(|md| ctx.is_bound(md.bind))
+                    .and_then(|_| ctx.transport_for_conn(conn));
                 if let Some(trans) = trans_id {
                     EventType::ToTransport(
                         trans,
                         TransportLayerEvent::FromApplication(
                             self.id,
-                            ApplicationToTransport::Connect(bind, ep),
+                            ApplicationToTransport::Connect(conn),
                         ),
                     )
                 } else {
                     EventType::ToApplication(
                         self.id,
                         ApplicationEvent::FromSelf(ApplicationToSelf::Error(
-                            ApplicationErr::BadHandle(bind),
+                            ApplicationErr::BadConnection(conn),
                         )),
                     )
                 }
             }
-            ApplicationOutput::ToTransport(ApplicationToTransport::Send(_, _)) => todo!(),
-            ApplicationOutput::ToTransport(ApplicationToTransport::Close(_)) => todo!(),
-            ApplicationOutput::ToTransport(ApplicationToTransport::Unbind(_)) => todo!(),
-            ApplicationOutput::ToSelf(ApplicationToSelf::Callback(_)) => todo!(),
+            ApplicationOutput::ToTransport(ApplicationToTransport::Send(conn, data)) => {
+                // the conn outlives an `Unbind` until it is disconnected
+                let trans_id = ctx
+                    .connections
+                    .get(&conn)
+                    .filter(|md| ctx.is_bound(md.bind))
+                    .and_then(|_| ctx.transport_for_conn(conn));
+                if let Some(trans) = trans_id {
+                    EventType::ToTransport(
+                        trans,
+                        TransportLayerEvent::FromApplication(
+                            self.id,
+                            ApplicationToTransport::Send(conn, data),
+                        ),
+                    )
+                } else {
+                    EventType::ToApplication(
+                        self.id,
+                        ApplicationEvent::FromSelf(ApplicationToSelf::Error(
+                            ApplicationErr::BadConnection(conn),
+                        )),
+                    )
+                }
+            }
+            ApplicationOutput::ToTransport(ApplicationToTransport::Disconnect(conn)) => {
+                let trans_id = ctx.transport_for_conn(conn);
+                if let Some(trans) = trans_id {
+                    EventType::ToTransport(
+                        trans,
+                        TransportLayerEvent::FromApplication(
+                            self.id,
+                            ApplicationToTransport::Disconnect(conn),
+                        ),
+                    )
+                } else {
+                    EventType::ToApplication(
+                        self.id,
+                        ApplicationEvent::FromSelf(ApplicationToSelf::Error(
+                            ApplicationErr::BadConnection(conn),
+                        )),
+                    )
+                }
+            }
+            ApplicationOutput::ToTransport(ApplicationToTransport::Unbind(bind)) => {
+                let trans_id = ctx.transport_for_bind(bind).filter(|_| ctx.is_bound(bind));
+                if let Some(trans) = trans_id {
+                    EventType::ToTransport(
+                        trans,
+                        TransportLayerEvent::FromApplication(
+                            self.id,
+                            ApplicationToTransport::Unbind(bind),
+                        ),
+                    )
+                } else {
+                    EventType::ToApplication(
+                        self.id,
+                        ApplicationEvent::FromSelf(ApplicationToSelf::Error(
+                            ApplicationErr::BadBind(bind),
+                        )),
+                    )
+                }
+            }
+            ApplicationOutput::ToSelf(ApplicationToSelf::Callback(id)) => EventType::ToApplication(
+                self.id,
+                ApplicationEvent::FromSelf(ApplicationToSelf::Callback(id)),
+            ),
             ApplicationOutput::ToSelf(ApplicationToSelf::Error(e)) => todo!(),
         };
         vec![(ts, event)]

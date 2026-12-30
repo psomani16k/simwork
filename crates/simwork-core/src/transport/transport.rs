@@ -33,8 +33,8 @@ impl TransportLayer {
         // send incoming requests to `socket_impl` and get the subsequent outputs
         let output_events = {
             match event {
-                TransportLayerEvent::FromApplication(app, event) => {
-                    self.handle_event_from_application(ctx, app, event)
+                TransportLayerEvent::FromApplication(_, event) => {
+                    self.handle_event_from_application(ctx, event)
                 }
                 TransportLayerEvent::FromNetwork(net, event) => {
                     self.handle_event_from_node(ctx, net, event)
@@ -54,7 +54,6 @@ impl TransportLayer {
     fn handle_event_from_application(
         &mut self,
         ctx: &mut SimCtx,
-        app: ApplicationLayerId,
         event: ApplicationToTransport,
     ) -> Vec<(Duration, TransportOutput)> {
         match event {
@@ -83,6 +82,7 @@ impl TransportLayer {
                 }
             }
             ApplicationToTransport::Listen(bind) => {
+                assert!(ctx.is_bound(bind), "Listen on a bind that is not bound");
                 match self.socket_impl.listen(&mut ctx.view(self.id), bind) {
                     Ok(_) => {
                         vec![]
@@ -93,15 +93,21 @@ impl TransportLayer {
                     )],
                 }
             }
-            ApplicationToTransport::Connect(bind, remote) => {
-                self.socket_impl
-                    .connect(&mut ctx.view(self.id), bind, remote)
+            ApplicationToTransport::Connect(conn) => {
+                self.socket_impl.connect(&mut ctx.view(self.id), conn)
             }
             ApplicationToTransport::Send(conn, data) => {
-                todo!()
+                self.socket_impl.send(&mut ctx.view(self.id), conn, data)
             }
-            ApplicationToTransport::Close(conn) => todo!(),
-            ApplicationToTransport::Unbind(bind) => todo!(),
+            ApplicationToTransport::Disconnect(conn) => {
+                self.socket_impl.disconnect(&mut ctx.view(self.id), conn)
+            }
+            ApplicationToTransport::Unbind(bind) => {
+                assert!(ctx.is_bound(bind), "Unbind on a bind that is not bound");
+                let e = self.socket_impl.unbind(&mut ctx.view(self.id), bind);
+                ctx.set_bind_unbound(bind);
+                e
+            }
         }
     }
 
@@ -118,11 +124,13 @@ impl TransportLayer {
 
     fn handle_event_from_self(
         &mut self,
-        _ctx: &mut SimCtx,
+        ctx: &mut SimCtx,
         event: TransportToSelf,
     ) -> Vec<(Duration, TransportOutput)> {
         match event {
-            TransportToSelf::Callback(_) => todo!(),
+            TransportToSelf::Callback(id) => {
+                self.socket_impl.on_callback(&mut ctx.view(self.id), id)
+            }
         }
     }
 
@@ -164,8 +172,20 @@ impl TransportLayer {
                     ApplicationEvent::FromTransport(TransportToApplication::Connected(conn)),
                 )
             }
-            TransportOutput::ToApplication(TransportToApplication::Received(_, _)) => todo!(),
-            TransportOutput::ToApplication(TransportToApplication::Writable(_, _)) => todo!(),
+            TransportOutput::ToApplication(TransportToApplication::Received(conn, data)) => {
+                let app = ctx.application_for_conn(conn).expect("A newly created ConnectionId should have a corresponding application associated with it");
+                EventType::ToApplication(
+                    app,
+                    ApplicationEvent::FromTransport(TransportToApplication::Received(conn, data)),
+                )
+            }
+            TransportOutput::ToApplication(TransportToApplication::Writable(conn, size)) => {
+                let app = ctx.application_for_conn(conn).expect("A newly created ConnectionId should have a corresponding application associated with it");
+                EventType::ToApplication(
+                    app,
+                    ApplicationEvent::FromTransport(TransportToApplication::Writable(conn, size)),
+                )
+            }
             TransportOutput::ToApplication(TransportToApplication::Disconnected(conn)) => {
                 ctx.set_conn_disconnected(conn);
                 let app = ctx.application_for_conn(conn).expect(
@@ -176,7 +196,10 @@ impl TransportLayer {
                     ApplicationEvent::FromTransport(TransportToApplication::Disconnected(conn)),
                 )
             }
-            TransportOutput::ToSelf(TransportToSelf::Callback(_)) => todo!(),
+            TransportOutput::ToSelf(TransportToSelf::Callback(id)) => EventType::ToTransport(
+                self.id,
+                TransportLayerEvent::FromSelf(TransportToSelf::Callback(id)),
+            ),
             TransportOutput::ToNetwork(transport_to_network) => todo!(),
         };
         vec![(ts, event)]
@@ -184,17 +207,16 @@ impl TransportLayer {
 
     fn app_from_application_err(&self, ctx: &SimCtx, err: &ApplicationErr) -> ApplicationLayerId {
         match err {
-            ApplicationErr::BadHandle(id)
+            ApplicationErr::BadBind(id)
             | ApplicationErr::NoPortAvailable(id)
             | ApplicationErr::InvalidArgument(id)
             | ApplicationErr::EndpointInUse(id, _)
             | ApplicationErr::AddressNotAvailable(id, _)
-            | ApplicationErr::PermissionDenied(id, _)
             | ApplicationErr::NotSupported(id)=>{
                 ctx.application_for_bind(*id).
                     expect("No BindMetadata was found for the above BindId, this should not happen as ApplicationLayerId is taken during bind creation")
             }
-            ApplicationErr::ConnectionAborted(bind_id) => todo!(),
+            ApplicationErr::BadConnection(_) => todo!(),
             ApplicationErr::DestinationRequired(bind_id) => todo!(),
             ApplicationErr::HostUnreachable(connection_handle) => todo!(),
             ApplicationErr::NetworkUnreachable(connection_handle) => todo!(),
