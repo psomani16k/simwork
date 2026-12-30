@@ -36,7 +36,7 @@ impl ApplicationImpl for HeartBeatSendApplication {
         if let Some(handle) = self.conn {
             return vec![(
                 Duration::ZERO,
-                ApplicationOutput::ToTransport(ApplicationToTransport::Close(handle)),
+                ApplicationOutput::ToTransport(ApplicationToTransport::Disconnect(handle)),
             )];
         }
         if let Some(handle) = self.bind {
@@ -157,7 +157,7 @@ impl ApplicationImpl for HeartBeatSendApplication {
         vec![]
     }
 
-    fn on_socket_error(
+    fn on_error(
         &mut self,
         ctx: &mut AppCtx,
         err: ApplicationErr,

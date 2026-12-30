@@ -1,7 +1,4 @@
-use simwork_util::{
-    address::Endpoint,
-    id::{CallbackId, Id},
-};
+use simwork_util::{address::Endpoint, id::Id};
 use std::collections::{HashMap, HashSet};
 
 use simwork_util::{duration::Duration, id::IdGenerator, time::SimTime};
@@ -11,6 +8,7 @@ use crate::{
     context::{
         application::ApplicationLayerContext,
         bind::{BindId, BindMetadata, BindState},
+        callback::CallbackId,
         connection::{ConnectionId, ConnectionMetadata},
         link::LinkLayerContext,
         network::NetworkLayerContext,
@@ -78,6 +76,16 @@ impl SimCtx {
 
     pub fn register_callback(&mut self, callback: CallbackId, event: EventId) {
         self.callbacks.insert(callback, event);
+    }
+
+    pub fn forget_callback(&mut self, callback: CallbackId) {
+        self.callbacks.remove(&callback);
+    }
+
+    pub fn cancel_callback(&mut self, callback: CallbackId) {
+        if let Some(event) = self.callbacks.remove(&callback) {
+            self.pending_cancellation.insert(event);
+        }
     }
 
     // binds

@@ -1,13 +1,10 @@
 use crate::{
     application::{events::TransportToApplication, id::ApplicationLayerId},
-    context::{bind::BindId, connection::ConnectionId},
+    context::{bind::BindId, callback::CallbackId, connection::ConnectionId},
     network::{events::TransportToNetwork, id::NetworkLayerId},
 };
 use simwork_packet::Packet;
-use simwork_util::{
-    address::{Endpoint, IpAddress},
-    id::CallbackId,
-};
+use simwork_util::address::IpAddress;
 
 /// Everything that can be delivered to a socket, grouped by who sent it.
 #[derive(Debug)]

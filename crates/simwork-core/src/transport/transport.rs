@@ -125,6 +125,7 @@ impl TransportLayer {
     ) -> Vec<(Duration, TransportOutput)> {
         match event {
             TransportToSelf::Callback(id) => {
+                ctx.forget_callback(id);
                 self.socket_impl.on_callback(&mut ctx.view(self.id), id)
             }
         }

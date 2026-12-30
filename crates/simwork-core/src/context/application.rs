@@ -6,12 +6,13 @@ use crate::{
     application::id::ApplicationLayerId,
     context::{
         bind::{BindLookup, BindMetadata, BindState},
+        callback::CancelCallback,
         connection::{ConnectionId, ConnectionLookup, ConnectionMetadata},
         view::ViewCtx,
     },
 };
 
-use super::bind::BindId;
+use super::{bind::BindId, callback::CallbackId};
 
 #[derive(Default)]
 pub(crate) struct ApplicationLayerContext {}
@@ -67,6 +68,12 @@ impl AppCtx<'_> {
         }
         self.sim_ctx.connections.insert(id, conn);
         id
+    }
+}
+
+impl CancelCallback for AppCtx<'_> {
+    fn cancel_callback(&mut self, id: CallbackId) {
+        self.sim_ctx.cancel_callback(id);
     }
 }
 

@@ -47,9 +47,12 @@ impl ApplicationLayer {
         data: ApplicationToSelf,
     ) -> Vec<(Duration, ApplicationOutput)> {
         match data {
-            ApplicationToSelf::Callback(callback_id) => self
-                .layer_impl
-                .on_callback(&mut ctx.view(self.id), callback_id),
+            ApplicationToSelf::Callback(id) => {
+                ctx.forget_callback(id);
+                self
+                    .layer_impl
+                    .on_callback(&mut ctx.view(self.id), id)
+            },
             ApplicationToSelf::Error(e) => self.layer_impl.on_error(&mut ctx.view(self.id), e),
         }
     }

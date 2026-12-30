@@ -121,7 +121,7 @@ impl ApplicationImpl for SinkApplication {
         vec![]
     }
 
-    fn on_socket_error(
+    fn on_error(
         &mut self,
         _ctx: &mut AppCtx,
         _err: ApplicationErr,

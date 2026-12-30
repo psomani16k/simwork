@@ -1,8 +1,8 @@
 use crate::{
     application::events::{ApplicationErr, ApplicationOutput},
-    context::{application::AppCtx, bind::BindId, connection::ConnectionId},
+    context::{application::AppCtx, bind::BindId, callback::CallbackId, connection::ConnectionId},
 };
-use simwork_util::{address::Endpoint, duration::Duration, id::CallbackId, size::Size};
+use simwork_util::{address::Endpoint, duration::Duration, size::Size};
 
 pub trait ApplicationImpl {
     fn on_start(&mut self, ctx: &mut AppCtx) -> Vec<(Duration, ApplicationOutput)>;

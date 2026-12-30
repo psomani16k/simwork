@@ -3,6 +3,7 @@ use simwork_util::address::Endpoint;
 use crate::{
     context::{
         bind::{BindId, BindLookup, BindState},
+        callback::{CallbackId, CancelCallback},
         connection::{ConnectionId, ConnectionLookup, ConnectionMetadata},
         view::ViewCtx,
     },
@@ -56,6 +57,12 @@ impl TranCtx<'_> {
 
     pub fn remote_for_conn(&mut self, conn: ConnectionId) -> Option<Endpoint> {
         self.sim_ctx.connections.get(&conn).map(|md| md.remote)
+    }
+}
+
+impl CancelCallback for TranCtx<'_> {
+    fn cancel_callback(&mut self, id: CallbackId) {
+        self.sim_ctx.cancel_callback(id);
     }
 }
 

@@ -23,12 +23,3 @@ impl IdGenerator {
         Default::default()
     }
 }
-
-#[derive(Debug, Clone, Copy, Hash, PartialEq, Eq, PartialOrd, Ord)]
-pub struct CallbackId(Id);
-
-impl From<Id> for CallbackId {
-    fn from(value: Id) -> Self {
-        Self(value)
-    }
-}

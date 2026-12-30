@@ -54,6 +54,7 @@ impl Sim {
             }
             self.ctx.forward_clock_to_timestamp(event.timestamp());
             self.handle_event(event);
+            self.cancel_events();
         }
     }
 
@@ -88,16 +89,9 @@ impl Sim {
         }
     }
 
-    fn schedule_raw_events(&mut self, raw_events: Vec<(SimTime, EventType)>) -> Vec<EventId> {
-        raw_events
-            .into_iter()
-            .map(|(at, event_type)| self.schedule(at, event_type))
-            .collect()
-    }
-
-    pub fn schedule(&mut self, at: SimTime, event_type: EventType) -> EventId {
-        let id = self.ctx.next_id();
-        self.queue.push_events(vec![Event::new(id, at, event_type)]);
-        id
+    fn cancel_events(&mut self) {
+        self.ctx.pending_cancellation.drain().for_each(|id| {
+            self.queue.cancel_event(id);
+        });
     }
 }

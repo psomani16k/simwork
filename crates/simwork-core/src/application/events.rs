@@ -1,8 +1,8 @@
 use crate::{
-    context::{bind::BindId, connection::ConnectionId},
+    context::{bind::BindId, callback::CallbackId, connection::ConnectionId},
     transport::events::ApplicationToTransport,
 };
-use simwork_util::{address::Endpoint, id::CallbackId, size::Size};
+use simwork_util::{address::Endpoint, size::Size};
 
 /// Everything that can be delivered to an application, grouped by who sent it.
 #[derive(Debug)]
