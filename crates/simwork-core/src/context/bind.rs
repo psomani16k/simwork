@@ -13,11 +13,22 @@ impl From<Id> for BindId {
 
 pub struct BindMetadata {
     pub id: BindId,
-    pub transport: TransportLayerId,
     pub application: ApplicationLayerId,
-    pub endpoint: Endpoint,
+    pub requested: Endpoint,
+    pub state: BindState,
+
+    // assigned when the bind request is successfully registered
+    pub transport: Option<TransportLayerId>,
+    pub assigned: Option<Endpoint>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum BindState {
+    Bound,
+    Failed,
+    Unbound,
 }
 
 pub trait BindLookup {
-    fn connected_endpoint(&self, id: BindId) -> Option<Endpoint>;
+    fn requested_endpoint(&self, id: BindId) -> Option<Endpoint>;
 }

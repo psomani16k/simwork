@@ -6,7 +6,9 @@ use crate::{
     event::EventType,
     link::{events::LinkEvent, id::LinkLayerId},
     network::{
-        events::{LinkToNetwork, NetworkEvent, NetworkLayerOutput, NetworkToSelf, TransportToNetwork},
+        events::{
+            LinkToNetwork, NetworkEvent, NetworkLayerOutput, NetworkToSelf, TransportToNetwork,
+        },
         id::NetworkLayerId,
         interface::NetworkLayerImpl,
     },
@@ -34,7 +36,9 @@ impl NetworkLayer {
     ) -> Vec<(SimTime, EventType)> {
         let event_data = match event {
             NetworkEvent::FromSelf(from_self) => self.handle_event_from_self(ctx, from_self),
-            NetworkEvent::FromTransport(from_socket) => self.handle_event_from_socket(ctx, from_socket),
+            NetworkEvent::FromTransport(from_socket) => {
+                self.handle_event_from_socket(ctx, from_socket)
+            }
             NetworkEvent::FromLink(from_device) => self.handle_event_from_device(ctx, from_device),
         };
 

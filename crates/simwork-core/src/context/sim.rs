@@ -7,8 +7,8 @@ use crate::{
     application::id::ApplicationLayerId,
     context::{
         application::ApplicationLayerContext,
-        bind::BindId,
-        bind::BindMetadata,
+        bind::{BindId, BindMetadata, BindState},
+        connection::{ConnectionId, ConnectionMetadata},
         link::LinkLayerContext,
         network::NetworkLayerContext,
         node::{Node, NodeId},
@@ -29,6 +29,7 @@ pub struct SimCtx {
     pub nodes: HashMap<NodeId, Node>,
 
     pub binds: HashMap<BindId, BindMetadata>,
+    pub connections: HashMap<ConnectionId, ConnectionMetadata>,
 
     pub app_ctx: HashMap<ApplicationLayerId, ApplicationLayerContext>,
     pub tran_ctx: HashMap<TransportLayerId, TransportLayerContext>,
@@ -65,33 +66,81 @@ impl SimCtx {
         self.nodes.get(&id).expect("Node for a given id exists")
     }
 
-    pub fn register_bind(
-        &mut self,
-        trans: TransportLayerId,
-        app: ApplicationLayerId,
-        ep: Endpoint,
-    ) -> BindId {
-        let bind = self.next_id();
-        let md = BindMetadata {
-            id: bind,
-            transport: trans,
-            application: app,
-            endpoint: ep,
-        };
-        self.binds.insert(bind, md);
-        bind
+    // binds
+
+    pub fn set_bind_bound(&mut self, id: BindId, trans_id: TransportLayerId, assigned: Endpoint) {
+        let md = self
+            .binds
+            .get_mut(&id)
+            .expect("A Bind should exist if it is being registered");
+        assert!(
+            md.transport.is_none() && md.assigned.is_none(),
+            "Tried to register a bind twice"
+        );
+        assert!(md.state == BindState::Unbound);
+        md.transport = Some(trans_id);
+        md.assigned = Some(assigned);
+        md.state = BindState::Bound
     }
 
-    pub fn unregister_bind(&mut self, id: BindId) {
+    pub fn set_bind_failed(&mut self, id: BindId) {
+        let md = self
+            .binds
+            .get_mut(&id)
+            .expect("A Bind should exist if it is being registered");
+        assert!(md.state == BindState::Unbound);
+        md.state = BindState::Failed;
+    }
+
+    pub fn forget_bind(&mut self, id: BindId) {
         assert!(self.binds.contains_key(&id));
+        let md = self.binds.get(&id).unwrap();
+        assert!(md.state == BindState::Failed || md.state == BindState::Bound);
         self.binds.remove(&id);
     }
 
     pub fn transport_for_bind(&self, id: BindId) -> Option<TransportLayerId> {
-        self.binds.get(&id).map(|md| md.transport)
+        self.binds.get(&id).map(|md| md.transport)?
     }
 
     pub fn application_for_bind(&self, id: BindId) -> Option<ApplicationLayerId> {
         self.binds.get(&id).map(|md| md.application)
+    }
+
+    pub fn requested_endpoint_for_bind(&self, id: BindId) -> Option<Endpoint> {
+        self.binds.get(&id).map(|md| md.requested)
+    }
+
+    // connection
+
+    pub fn set_conn_connected(&mut self, id: ConnectionId) {
+        let md = self
+            .connections
+            .get_mut(&id)
+            .expect("A conn should exist if it is being set connected");
+        md.connected = true;
+    }
+
+    pub fn set_conn_disconnected(&mut self, id: ConnectionId) {
+        let md = self
+            .connections
+            .get_mut(&id)
+            .expect("A conn should exist if it is being set connected");
+        md.connected = false;
+    }
+
+    pub fn forget_conn(&mut self, id: ConnectionId) {
+        assert!(self.connections.contains_key(&id));
+        self.connections.remove(&id);
+    }
+
+    pub fn unregister_conn(&mut self, id: ConnectionId) {
+        assert!(self.connections.contains_key(&id));
+        self.connections.remove(&id);
+    }
+
+    pub fn application_for_conn(&self, conn: ConnectionId) -> Option<ApplicationLayerId> {
+        let bind = self.connections.get(&conn).map(|md| md.bind)?;
+        self.application_for_bind(bind)
     }
 }

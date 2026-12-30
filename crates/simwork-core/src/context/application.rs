@@ -2,7 +2,11 @@ use simwork_util::address::Endpoint;
 
 use crate::{
     application::id::ApplicationLayerId,
-    context::{bind::BindLookup, view::ViewCtx},
+    context::{
+        bind::{BindLookup, BindMetadata, BindState},
+        connection::{ConnectionId, ConnectionMetadata},
+        view::ViewCtx,
+    },
 };
 
 use super::bind::BindId;
@@ -21,10 +25,37 @@ impl AppCtx<'_> {
     fn ctx_mut(&mut self) -> &mut ApplicationLayerContext {
         self.sim_ctx.app_ctx.get_mut(&self.id()).expect("Exists")
     }
+
+    pub fn new_bind(&mut self, ep: Endpoint) -> BindId {
+        let id = self.next_id();
+        let bind = BindMetadata {
+            id: id,
+            transport: None,
+            application: self.id(),
+            requested: ep,
+            assigned: None,
+            state: BindState::Unbound,
+        };
+        self.sim_ctx.binds.insert(id, bind);
+        id
+    }
+
+    pub fn new_connection(&self, bind: BindId, remote: Endpoint) -> ConnectionId {
+        let id = self.next_id();
+        let conn = ConnectionMetadata {
+            id,
+            remote,
+            bind,
+            local: todo!(),
+            connected: false,
+        };
+        self.sim_ctx.connections.insert(id, conn);
+        id
+    }
 }
 
 impl BindLookup for AppCtx<'_> {
-    fn connected_endpoint(&self, id: BindId) -> Option<Endpoint> {
-        self.sim_ctx.binds.get(&id).map(|md| md.endpoint)
+    fn requested_endpoint(&self, id: BindId) -> Option<Endpoint> {
+        self.sim_ctx.binds.get(&id).map(|md| md.requested)
     }
 }

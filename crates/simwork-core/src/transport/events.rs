@@ -1,10 +1,6 @@
 use crate::{
-    application::{
-        events::TransportToApplication,
-        handles::{Connected, ConnectionHandle, Disconnected},
-        id::ApplicationLayerId,
-    },
-    context::bind::BindId,
+    application::{events::TransportToApplication, id::ApplicationLayerId},
+    context::{bind::BindId, connection::ConnectionId},
     network::{events::TransportToNetwork, id::NetworkLayerId},
 };
 use simwork_packet::Packet;
@@ -26,15 +22,15 @@ pub enum TransportToSelf {
 
 pub enum ApplicationToTransport {
     /// socket()+bind(); `None` picks an ephemeral port
-    Bind(Endpoint),
+    Bind(BindId),
     /// listens for incoming connections
     Listen(BindId),
     /// connect to a remote endpoint
-    Connect(BindId, ConnectionHandle<Disconnected>, Endpoint),
+    Connect(BindId, Endpoint),
     /// send data to a connection handle
-    Send(ConnectionHandle<Connected>, Vec<u8>),
+    Send(ConnectionId, Vec<u8>),
     /// socket must reply `Disconnected`
-    Close(ConnectionHandle<Connected>),
+    Close(ConnectionId),
     /// socket must reply `Disconnected` for each connection
     Unbind(BindId),
 }

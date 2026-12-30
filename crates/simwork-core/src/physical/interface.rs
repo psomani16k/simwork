@@ -1,4 +1,4 @@
-use crate::{physical::events::ChannelOutput, context::physical::ChanCtx};
+use crate::{context::physical::ChanCtx, physical::events::ChannelOutput};
 use simwork_packet::Packet;
 use simwork_util::{address::MacAddress, duration::Duration};
 

@@ -1,8 +1,5 @@
 use crate::{
-    application::{
-        events::ApplicationErr,
-        handles::{Connected, ConnectionHandle, Disconnected},
-    },
+    application::events::ApplicationErr,
     context::{bind::BindId, transport::TranCtx},
     transport::events::TransportOutput,
 };
@@ -20,7 +17,12 @@ pub trait TransportLayerImpl {
 
     /// Port 0 picks an ephemeral port, unspecified IP binds all local IPs; returns the endpoint bound.
     /// On `Err` the impl must not keep `bind`.
-    fn bind(&mut self, ctx: &mut TranCtx, requested: Endpoint) -> Result<Endpoint, ApplicationErr>;
+    fn bind(
+        &mut self,
+        ctx: &mut TranCtx,
+        bind: BindId,
+        requested: Endpoint,
+    ) -> Result<Endpoint, ApplicationErr>;
 
     fn listen(&mut self, ctx: &mut TranCtx, bind: BindId) -> Result<(), ApplicationErr>;
 
@@ -30,22 +32,12 @@ pub trait TransportLayerImpl {
         ctx: &mut TranCtx,
         bind: BindId,
         remote: Endpoint,
-        conn: ConnectionHandle<Disconnected>,
     ) -> Vec<(Duration, TransportOutput)>;
 
     /// Send on a connection: its endpoints are fixed
-    fn send(
-        &mut self,
-        ctx: &mut TranCtx,
-        conn: ConnectionHandle<Connected>,
-        data: Vec<u8>,
-    ) -> Vec<(Duration, TransportOutput)>;
+    fn send(&mut self, ctx: &mut TranCtx, data: Vec<u8>) -> Vec<(Duration, TransportOutput)>;
 
-    fn close(
-        &mut self,
-        ctx: &mut TranCtx,
-        conn: ConnectionHandle<Connected>,
-    ) -> Vec<(Duration, TransportOutput)>;
+    fn close(&mut self, ctx: &mut TranCtx) -> Vec<(Duration, TransportOutput)>;
 
     fn unbind(&mut self, ctx: &mut TranCtx, bind: BindId) -> Vec<(Duration, TransportOutput)>;
 

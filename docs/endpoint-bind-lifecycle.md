@@ -1,259 +1,224 @@
-# Endpoint bind lifecycle
+# Bind and listen lifecycle
 
-How an application gets an endpoint, what happens on each branch, and what state changes.
+How an application binds an endpoint and listens on it: what happens on each branch, and what state
+changes.
 
-Describes the working tree on 2026-12-29. It is mid-refactor and `simwork-core` does not compile
-(see [Compile errors](#compile-errors)), so this is traced from the source, not from a run.
+Describes the working tree on 2026-12-30. `simwork-core` compiles. This is traced from the source,
+not from a run.
 
 | Mark | Meaning |
 |---|---|
 | ✅ | written |
-| 💥 | reachable code that panics (`todo!`) |
-| ❌ | missing: the chain stops or the state never changes |
+| 💥 | reachable code that panics (`todo!` or `assert!`) |
+| ❌ | missing |
 
 All paths are under `crates/simwork-core/src/`.
 
-## Overview
-
-```mermaid
-sequenceDiagram
-    participant App as ApplicationImpl
-    participant AL as ApplicationLayer
-    participant Q as Sim / EventQueue
-    participant TL as TransportLayer
-    participant TI as TransportLayerImpl
-    participant Ctx as SimCtx.binds
-
-    App->>AL: Bind(requested)
-    AL->>Q: ToTransport(trans, FromApplication(app, Bind))
-    Q->>TL: handle_event
-    TL->>TI: bind(view, requested)
-    TI-->>TL: Ok(endpoint)
-    TL->>Ctx: register_bind(trans, app, endpoint)
-    Ctx-->>TL: BindId
-    TL--xQ: Bound(BindId, endpoint) (not scheduled yet)
-    Q-->>AL: FromTransport(Bound)
-    AL-->>App: on_bound(BindId, endpoint)
-```
-
-Today the chain ends after `register_bind`: the bind is recorded, and the app never hears about it.
-
 ## States of a bind
 
-| State | How you can tell | Entered by |
+| `BindState` | Meaning | Entered by |
 |---|---|---|
-| Requested | a `Bind(Endpoint)` event is queued; no id exists | the app returns `ToTransport(Bind)` |
-| Active | `SimCtx.binds` has the `BindId` | `register_bind` |
-| Gone | `SimCtx.binds` has no entry | `unregister_bind` (❌ never called) |
+| `Created` | the id exists; not bound yet | `AppCtx::new_bind_handle` |
+| `Bound` | `transport` and `assigned` are set | `SimCtx::bind_register` |
+| `Failed` | the impl rejected the bind; the entry is kept | `SimCtx::bind_failed` |
+| `Unbound` | ❌ never set | |
 
-A failed bind goes straight from Requested to nothing. It never gets an id.
+There is no listening state: a listening bind stays `Bound`.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Created: new_bind_handle
+    Created --> Bound: impl.bind Ok
+    Created --> Failed: impl.bind Err
+```
+
+An id is single use. A second `Bind` on a `Bound` or `Failed` id panics, so a retry needs a new id.
 
 ## Data
 
 ```rust
 // context/bind.rs
-pub(crate) struct BindId(Id);
+pub struct BindId(Id);
 
 pub struct BindMetadata {
     pub id: BindId,
-    pub transport: TransportLayerId,
     pub application: ApplicationLayerId,
-    pub endpoint: Endpoint,          // resolved, not the requested one
+    pub requested: Endpoint,
+    pub state: BindState,
+
+    // set by bind_register
+    pub transport: Option<TransportLayerId>,
+    pub assigned: Option<Endpoint>,          // resolved, not the requested one
 }
 
 // context/sim.rs
 SimCtx { binds: HashMap<BindId, BindMetadata>, .. }
 ```
 
-`AppCtx` and `TranCtx` can both read it through `BindLookup::connected_endpoint(id)`, which returns
-`None` once the bind is gone.
+`AppCtx` and `TranCtx` can read the requested endpoint through `BindLookup::requested_endpoint(id)`.
+Neither can read the assigned one.
 
-## Call tree
+## Bind
 
-### 1. The app asks to bind ✅
+```mermaid
+sequenceDiagram
+    participant App as ApplicationImpl
+    participant AL as ApplicationLayer
+    participant Ctx as SimCtx.binds
+    participant TL as TransportLayer
+    participant TI as TransportLayerImpl
 
-```
-Sim::run                                             sim/sim.rs:50
-├─ EventQueue::pop_event          earliest timestamp, then lowest EventId
-├─ (skip if cancelled)
-├─ SimCtx::forward_clock_to_timestamp
-└─ Sim::handle_event                                 sim/sim.rs:60
-   └─ EventType::ToApplication(app, FromSim(Start))
-      ├─ applications.get_mut(app).expect()
-      └─ ApplicationLayer::handle_event              application/application.rs:30
-         ├─ ctx.view(self.id) -> AppCtx
-         ├─ handle_event_from_sim
-         │  └─ ApplicationImpl::on_start(app_ctx)
-         │     └─ returns [(delay, ToTransport(Bind(requested)))]
-         └─ sim_event(ctx, delay, output)            application/application.rs:159
-```
-
-`on_start` is the usual source, but any callback that returns outputs can emit `Bind`. Nothing
-schedules `Start` yet.
-
-### 2. The application layer picks a transport ✅
-
-```
-sim_event, arm Bind(ep)                              application/application.rs:167
-├─ ts = now + delay
-├─ ctx.node(self.node_id)                 panics if the node isn't registered
-└─ Node::transport_id_from_port(ep.port())           context/node.rs:44
-   ├─ Port::Tcp -> Tcp, Port::Udp -> Udp
-   ├─ Some(trans)  ── branch 2A
-   │  └─ (ts, ToTransport(trans, FromApplication(self.id, Bind(ep))))
-   └─ None         ── branch 2B
-      └─ (ts, ToApplication(self.id, FromSelf(Error(NotSupported))))
+    App->>Ctx: new_bind_handle(requested) gives BindId
+    App->>AL: ToTransport(Bind(id))
+    AL->>TL: ToTransport(trans, FromApplication(app, Bind(id)))
+    TL->>Ctx: requested_endpoint_for_bind(id)
+    TL->>TI: bind(view, id, requested)
+    alt Ok(assigned)
+        TL->>Ctx: bind_register(id, trans, assigned)
+        TL->>AL: ToApplication(app, FromTransport(Bound(id, assigned)))
+        AL->>App: on_bound(id, assigned)
+    else Err(err)
+        TL->>Ctx: bind_failed(id)
+        TL->>AL: ToApplication(app, FromTransport(Error(err)))
+        AL->>App: on_error(err)
+    end
 ```
 
-The returned events go to `Sim::schedule_raw_events`, then `Sim::schedule`, which takes an
-`EventId` from the shared counter and pushes onto the queue.
+Each hop between layers is a queued event with its own timestamp and `EventId`.
 
-State change: the queue and the id counter only.
-
-### 2B. No transport for the protocol 💥
+### Call tree
 
 ```
-Sim::handle_event
-└─ ApplicationLayer::handle_event
-   └─ FromSelf(Error(NotSupported))
-      └─ handle_event_from_application               application/application.rs:99
-         └─ ApplicationToSelf::Error(_) => todo!()   application/application.rs:108
+1. ApplicationImpl callback                            ✅
+   ├─ AppCtx::new_bind_handle(requested)               context/application.rs
+   └─ returns [(delay, ToTransport(Bind(id)))]
+
+2. ApplicationLayer::sim_event, arm Bind               application/application.rs:127
+   ├─ requested_endpoint_for_bind(id)                  unknown id: unreachable!
+   └─ Node::transport_id_from_port(port)               context/node.rs
+      ├─ Some(trans) -> ToTransport(trans, ..)         ✅
+      └─ None -> FromSelf(Error(NotSupported))         💥 application.rs:68
+
+3. TransportLayer, arm Bind                            transport/transport.rs:74
+   ├─ TransportLayerImpl::bind(view, id, requested)    transport/interface.rs
+   ├─ Ok  -> SimCtx::bind_register, then Bound         ✅
+   └─ Err -> SimCtx::bind_failed, then Error(err)      ✅
+
+4. TransportLayer::sim_event                           transport/transport.rs:138
+   ├─ Bound -> app = application_for_bind(id)          ✅
+   └─ Error -> app_from_application_err(err)           ✅ / 💥 by variant
+
+5. ApplicationLayer::handle_event_from_socket          application/application.rs:83
+   ├─ Bound -> ApplicationImpl::on_bound               ✅
+   └─ Error -> ApplicationImpl::on_error               ✅
 ```
 
-Intended: call `ApplicationImpl::on_socket_error(app_ctx, err)`. Queueing the error, rather than
-calling the app from inside `sim_event`, is what prevents recursion when the app retries at once.
+### What the impl does
 
-### 3. The transport binds
+`bind` picks the endpoint: resolve port 0, check the IP is local, and reject a taken endpoint. It
+gets the `BindId` so it can find its own record later, in `listen`. On `Err` it must keep no state.
+The impl does not register the bind; the layer does.
 
-```
-Sim::handle_event
-└─ EventType::ToTransport(trans, FromApplication(app, Bind(ep)))
-   ├─ sockets.get_mut(trans).expect()     panics if the node lists a transport Sim lacks
-   └─ TransportLayer::handle_event                   transport/transport.rs:28
-      └─ handle_event_from_application               transport/transport.rs:129
-         ├─ ctx.view(self.id) -> TranCtx
-         └─ TransportLayerImpl::bind(view, ep)       transport/interface.rs:26
-            ├─ Ok(resolved)   ── branch 3A ✅
-            │  ├─ SimCtx::register_bind(self.id, app, resolved)   context/sim.rs:68
-            │  │  ├─ id = next_id()
-            │  │  └─ binds.insert(id, BindMetadata { .. })
-            │  └─ returns [(0, ToApplication(Bound(id, resolved)))]
-            └─ Err(err)       ── branch 3B ✅
-               └─ returns [(0, ToApplication(Error(err)))]
-```
+### Outcomes
 
-The impl's job is to choose the endpoint: resolve port 0, check the IP is local, and reject a
-taken endpoint. On `Err` it must keep no state.
+| Condition | Result | Status |
+|---|---|---|
+| impl returns `Ok` | `Bound`, `on_bound(id, ep)` | ✅ |
+| impl returns `EndpointInUse`, `NoPortAvailable`, `AddressNotAvailable` or `PermissionDenied` | `Failed`, `on_error(err)` | ✅ |
+| impl returns `NotSupported` | it carries no id to route by | 💥 `app_from_application_err` |
+| node has no transport for the protocol | stays `Created`, never reaches the app | 💥 `application.rs:68` |
+| `Bind` again on a `Bound` id | `bind_register` or `bind_failed` asserts | 💥 by design |
+| `Bind` again on a `Failed` id | `bind_register` or `bind_failed` asserts | 💥 by design |
 
-State change:
+The asserts run after `impl.bind`, so a repeated fixed-port bind panics instead of delivering
+`EndpointInUse`.
 
-| Branch | `SimCtx.binds` | id counter | impl's own state |
-|---|---|---|---|
-| 3A | +1 entry | +1 | whatever it records for the port |
-| 3B | none | none | none |
+## Listen
 
-### 4. The reply goes back ❌
+```mermaid
+sequenceDiagram
+    participant App as ApplicationImpl
+    participant AL as ApplicationLayer
+    participant TL as TransportLayer
+    participant TI as TransportLayerImpl
 
-`handle_event` receives the outputs from step 3, but the loop that turns them into events is
-commented out (`transport/transport.rs:49`). It returns an empty `Vec`.
-
-```
-TransportLayer::handle_event
-├─ outputs = handle_event_from_application(..)
-├─ (outputs dropped)                                  ❌
-└─ returns []
-
-TransportLayer::sim_event                             transport/transport.rs:185
-└─ never called; every arm is todo!()                 💥 once wired up
+    App->>AL: ToTransport(Listen(id))
+    alt bind has no transport
+        AL-->>AL: FromSelf(Error(BadHandle)), which panics
+    else bound
+        AL->>TL: ToTransport(trans, FromApplication(app, Listen(id)))
+        TL->>TI: listen(view, id)
+        alt Ok
+            Note over TL,TI: no reply
+        else Err(err)
+            TL->>AL: ToApplication(app, FromTransport(Error(err)))
+            AL->>App: on_error(err)
+        end
+    end
 ```
 
-Intended:
+Success is silent, like Linux `listen()`. The app hears nothing unless it fails.
+
+### Call tree
 
 ```
-for each (delay, output)
-└─ sim_event
-   ├─ Bound(id, _) -> app = ctx.binds[id].application
-   ├─ Error(_)     -> app = the sender of the request (no id to look up)
-   └─ (now + delay, ToApplication(app, FromTransport(output)))
+1. ApplicationImpl callback, usually on_bound          ✅
+   └─ returns [(delay, ToTransport(Listen(id)))]
+
+2. ApplicationLayer::sim_event, arm Listen             application/application.rs:148
+   └─ SimCtx::transport_for_bind(id)
+      ├─ Some(trans) -> ToTransport(trans, ..)         ✅
+      └─ None -> FromSelf(Error(BadHandle(id)))        💥 application.rs:68
+
+3. TransportLayer, arm Listen                          transport/transport.rs:95
+   └─ TransportLayerImpl::listen(view, id)
+      ├─ Ok  -> nothing                                ✅
+      └─ Err -> Error(err)                             ✅ / 💥 by variant
 ```
 
-`sim_event` currently receives only the output, so it has no way to address an `Error`. The `app`
-from step 3 has to be passed in or carried with the output.
+The check in step 2 runs when the app returns the output, not when the event is delivered. So `Bind`
+and `Listen` returned from the same callback always fail, even if `Listen` has a longer delay. Send
+`Listen` from `on_bound`.
 
-### 5. The app gets the result ✅ (unreachable until step 4 exists)
+### Outcomes
 
-```
-ApplicationLayer::handle_event
-└─ FromTransport(event)
-   └─ handle_event_from_socket                       application/application.rs:123
-      ├─ Bound(id, local) ── ApplicationImpl::on_bound(app_ctx, id, local)
-      └─ Error(err)       ── ApplicationImpl::on_socket_error(app_ctx, err)
-```
-
-Outputs from either go back through `sim_event`. What an app can do next:
-
-| Next output | `sim_event` today |
-|---|---|
-| `Listen` (TCP server) | 💥 `todo!` |
-| `Connect` | 💥 `todo!` |
-| `Unbind` | 💥 `todo!` |
-| `Bind` again (retry, or a second endpoint) | ✅ back to step 2 |
-| nothing (UDP receiver) | ✅ |
-
-### 6. Unbind
-
-```
-ApplicationImpl returns ToTransport(Unbind(bind))
-└─ ApplicationLayer::sim_event, arm Unbind           💥 application/application.rs:190
-   intended: trans = ctx.binds[id].transport
-└─ TransportLayer::handle_event_from_application, arm Unbind
-   ├─ TransportLayerImpl::unbind(view, bind)         transport/transport.rs:160
-   └─ SimCtx::unregister_bind(id)                    ❌ never called
-      ├─ assert!(binds.contains_key(id))   unbinding twice panics
-      └─ binds.remove(id)
-```
-
-Call `unregister_bind` **after** `impl.unbind`, so the impl can still look up the endpoint and free
-its port.
-
-## All branches
-
-| # | Condition | Result | Status |
-|---|---|---|---|
-| 1 | node has no transport for the protocol | `on_socket_error(NotSupported)` | 💥 step 2B |
-| 2 | impl rejects the bind | `on_socket_error(err)`, no state | ❌ reply dropped |
-| 3 | impl accepts | entry added, `on_bound(id, ep)` | ❌ entry added, reply dropped |
-| 4 | app unbinds an active bind | entry removed | 💥 step 6 |
+| Condition | Result | Status |
+|---|---|---|
+| bound, impl returns `Ok` | impl starts listening | ✅ |
+| impl returns `BadHandle` or `InvalidArgument` | `on_error(err)` | ✅ |
+| impl returns `NotSupported`, such as for UDP | it carries no id to route by | 💥 `app_from_application_err` |
+| id is unknown, `Created` or `Failed` | never reaches the app | 💥 `application.rs:68` |
+| `Listen` again on a listening bind | passed to the impl; the layer cannot tell | ❌ |
 
 ## Open gaps
 
-In the order the request hits them:
+### Panics
 
-1. `ApplicationToSelf::Error` handling is `todo!()`.
-2. Transport outputs are never scheduled, and `sim_event` has no `app` for errors.
-3. `BindId` is `pub(crate)`, but `ApplicationImpl::on_bound` exposes it. Apps in other crates can't
-   name it, so it needs to be `pub` (field still private).
-4. `BindHandle` is gone, but these still use it: `ApplicationToTransport::{Listen, Connect, Unbind}`,
-   `TransportToApplication::{Connected, Accepted}`, the `ApplicationErr` variants, and the
-   `TransportLayerImpl::{listen, connect, unbind}` signatures.
-5. `ApplicationErr` bind variants carry `BindHandle<Unbound>`. With no id before success, they can
-   carry the requested `Endpoint` instead.
-6. Two port-0 binds of one protocol can't be told apart: `Bound` returns only the new id and the
-   resolved endpoint, and errors like `NotSupported` carry nothing.
-7. Nothing enforces unique endpoints in the shared layer. Each impl must track its own ports, keyed
-   by endpoint, because it never sees the `BindId` during `bind`.
-8. `unregister_bind` is never called.
-9. `simwork-applications` still uses the old `Bind(handle, endpoint)` and `BindHandle`.
+1. `ApplicationToSelf::Error` is `todo!()` (`application.rs:68`). It should call
+   `ApplicationImpl::on_error`. For a failed `Bind` it should also call `bind_failed`, which needs
+   `sim_event` to take `&mut SimCtx`.
+2. `app_from_application_err` is `todo!()` for `NotSupported`. `TransportLayer.requester` already
+   holds the sender of the request, so matching on it first would cover this.
 
-Leftovers: `ApplicationLayer.socket` is no longer read on this path, and the comment on
-`TransportLayerImpl::bind` still refers to a `bind` argument.
+### State
 
-## Compile errors
+3. Listening is not recorded. The proposal, not yet decided: add `BindState::Listening`, set it when
+   `impl.listen` returns `Ok`, let `unregister_bind` accept it, and check for `Bound` in the
+   transport layer before calling the impl.
+4. `unregister_bind` is never called, so `Failed` entries stay. That is also what catches a reused id.
 
-`cargo check -p simwork-core` reports 5:
+### Smaller
 
-- unresolved `BindHandle`, `Bound`, `Unbound` imports in `application/events.rs`,
-  `transport/events.rs` and `transport/interface.rs` (`transport/handles.rs` is now empty of types)
-- the empty `Connect` and `Send` arms in `transport/transport.rs:157-158` return `()`
+5. The comment on `ApplicationErr::EndpointInUse` says the app can retry with the returned id, but a
+   retry needs a new one.
+6. The comment on `TransportLayerImpl::bind` says the impl "must not keep `bind`" on `Err`, which now
+   reads as the method rather than the id.
+7. `bind_register` and `bind_failed` are `pub`; only the layers need them (`pub(crate)`).
+8. `simwork-applications` still uses `BindHandle`.
 
-More errors are likely to surface once these are fixed.
+## Not covered
+
+- **Incoming connections.** `Accepted` is not wired: both layers have `todo!()` for it, and the variant
+  carries no connection handle although `ApplicationImpl::on_accepted` expects one.
+- **Connect and unbind.** Both are still `todo!()`.
+- **Start.** Nothing schedules it yet.

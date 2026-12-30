@@ -2,7 +2,7 @@ use crate::{
     context::{link::LinkCtx, sim::SimCtx},
     event::EventType,
     link::{
-        events::{PhysicalToLink, LinkEvent, LinkOutput, LinkToSelf, NetworkToLink},
+        events::{LinkEvent, LinkOutput, LinkToSelf, NetworkToLink, PhysicalToLink},
         id::LinkLayerId,
         interface::LinkLayerImpl,
     },

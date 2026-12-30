@@ -1,6 +1,5 @@
 use crate::{
-    application::handles::{Connected, ConnectionHandle, Disconnected},
-    context::bind::BindId,
+    context::{bind::BindId, connection::ConnectionId},
     transport::events::ApplicationToTransport,
 };
 use simwork_util::{address::Endpoint, id::CallbackId, size::Size};
@@ -29,15 +28,15 @@ pub enum TransportToApplication {
     /// reply to `Bind`
     Bound(BindId, Endpoint),
     /// reply to `Connect`; (bind, new conn, remote)
-    Connected(BindId, Endpoint),
+    Connected(ConnectionId),
     /// incoming connection on a listening bind; (bind, new conn, remote)
-    Accepted(BindId, Endpoint),
+    Accepted(ConnectionId),
     /// always the last event for a conn
-    Disconnected(ConnectionHandle<Disconnected>),
-    Writable(ConnectionHandle<Connected>, Size),
-    Received(ConnectionHandle<Connected>, Vec<u8>),
+    Disconnected(ConnectionId),
+    Writable(ConnectionId, Size),
+    Received(ConnectionId, Vec<u8>),
     /// (bind, sender, data)
-    Error(Option<BindId>, ApplicationErr),
+    Error(ApplicationErr),
 }
 
 #[derive(Debug)]
@@ -50,52 +49,46 @@ pub enum ApplicationErr {
     AddressNotAvailable(BindId, Endpoint),
     /// EACCES, e.g. privileged port
     PermissionDenied(BindId, Endpoint),
-    /// EMFILE: per-process limit
-    TooManyOpenFiles(BindId),
-    /// ENFILE: system-wide limit
-    FileTableFull(BindId),
     /// a queued conn died before accept
     ConnectionAborted(BindId),
     /// UDP send with no destination
     DestinationRequired(BindId),
     /// EBADF
     BadHandle(BindId),
-    /// ENOTSOCK
-    NotSocket(BindId),
     /// EINVAL
     InvalidArgument(BindId),
     /// EOPNOTSUPP
-    NotSupported,
+    NotSupported(BindId),
     /// no route to host; conn is dead
-    HostUnreachable(ConnectionHandle<Disconnected>),
+    HostUnreachable(ConnectionId),
     /// no route to network; conn is dead
-    NetworkUnreachable(ConnectionHandle<Disconnected>),
+    NetworkUnreachable(ConnectionId),
     /// nothing listening at the remote; conn is dead
-    Refused(ConnectionHandle<Disconnected>),
+    Refused(ConnectionId),
     /// peer sent RST; conn is dead
-    Reset(ConnectionHandle<Disconnected>),
+    Reset(ConnectionId),
     /// retries or keepalives gave up; conn is dead
-    TimedOut(ConnectionHandle<Disconnected>),
+    TimedOut(ConnectionId),
     /// send on a broken conn; conn is dead
-    BrokenPipe(ConnectionHandle<Disconnected>),
+    BrokenPipe(ConnectionId),
     /// conn is not connected
-    NotConnected(ConnectionHandle<Disconnected>),
+    NotConnected(ConnectionId),
     /// connect has started
-    InProgress(ConnectionHandle<Disconnected>),
+    InProgress(ConnectionId),
     /// connect already pending
-    AlreadyConnecting(ConnectionHandle<Disconnected>),
+    AlreadyConnecting(ConnectionId),
     /// connect on a connected conn
-    AlreadyConnected(ConnectionHandle<Connected>),
+    AlreadyConnected(ConnectionId),
     /// EAGAIN / EWOULDBLOCK
-    WouldBlock(ConnectionHandle<Connected>),
+    WouldBlock(ConnectionId),
     /// datagram not sent; conn stays open
-    MessageTooBig(ConnectionHandle<Connected>),
+    MessageTooBig(ConnectionId),
     /// kernel output queue is full
-    NoBufferSpace(ConnectionHandle<Connected>),
+    NoBufferSpace(ConnectionId),
     /// local network is down
-    NetworkDown(ConnectionHandle<Connected>),
+    NetworkDown(ConnectionId),
     /// EINTR
-    Interrupted(ConnectionHandle<Connected>),
+    Interrupted(ConnectionId),
 }
 
 /// Everything an application can produce, grouped by who receives it.

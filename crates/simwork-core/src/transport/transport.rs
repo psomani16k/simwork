@@ -5,7 +5,7 @@ use crate::{
     },
     context::{node::NodeId, sim::SimCtx},
     event::EventType,
-    network::{events::NetworkEvent, id::NetworkLayerId},
+    network::id::NetworkLayerId,
     transport::{
         events::{
             ApplicationToTransport, NetworkToTransport, TransportLayerEvent, TransportOutput,
@@ -17,17 +17,9 @@ use crate::{
 };
 use simwork_util::{duration::Duration, time::SimTime};
 
-enum Requester {
-    Application(ApplicationLayerId),
-    Network(NetworkLayerId),
-    None,
-}
-
 pub struct TransportLayer {
     id: TransportLayerId,
     node_id: NodeId,
-
-    requester: Requester,
 
     socket_impl: Box<dyn TransportLayerImpl>,
 }
@@ -42,17 +34,12 @@ impl TransportLayer {
         let output_events = {
             match event {
                 TransportLayerEvent::FromApplication(app, event) => {
-                    self.requester = Requester::Application(app);
                     self.handle_event_from_application(ctx, app, event)
                 }
                 TransportLayerEvent::FromNetwork(net, event) => {
-                    self.requester = Requester::Network(net);
                     self.handle_event_from_node(ctx, net, event)
                 }
-                TransportLayerEvent::FromSelf(event) => {
-                    self.requester = Requester::None;
-                    self.handle_event_from_self(ctx, event)
-                }
+                TransportLayerEvent::FromSelf(event) => self.handle_event_from_self(ctx, event),
             }
         };
 
@@ -61,85 +48,6 @@ impl TransportLayer {
             let mut transformed = self.sim_event(ctx, delay, data);
             events.append(&mut transformed);
         }
-
-        // in order, so a conn is registered before later outputs refer to it
-        // for (delay, output) in outputs {
-        //     let ts = ctx.now() + delay;
-        //     let event = match output {
-        //         TransportOutput::ToSelf(event) => {
-        //             EventType::ToTransport(self.id, TransportLayerEvent::FromSelf(event))
-        //         }
-        //         TransportOutput::ToNetwork(event) => {
-        //             EventType::ToNetwork(self.node, NetworkEvent::FromTransport(event))
-        //         }
-        //         TransportOutput::ToApplication(event) => {
-        //             let app = match &event {
-        //                 TransportToApplication::Bound(bind, _) => {
-        //                     self.app_bounds.get(&bind.id).expect("Exists")
-        //                 }
-        //                 TransportToApplication::Connected(bind, _, _) => {
-        //                     self.app_bounds.get(&bind.id()).expect("Exists")
-        //                 }
-        //                 TransportToApplication::Accepted(bind, conn, _) => {
-        //                     let app = self.app_bounds.get(&bind.id()).expect("Exists");
-        //                     self.app_connections.insert(conn.id(), *app);
-        //                     app
-        //                 }
-        //                 TransportToApplication::Disconnected(conn) => {
-        //                     &self.app_connections.remove(&conn.id()).expect("Exists")
-        //                 }
-        //                 TransportToApplication::Writable(conn, _) => {
-        //                     self.app_connections.get(&conn.id()).expect("Exists")
-        //                 }
-        //                 TransportToApplication::Received(conn, _) => {
-        //                     self.app_connections.get(&conn.id()).expect("Exists")
-        //                 }
-        //                 TransportToApplication::Error(err) => match err {
-        //                     ApplicationErr::EndpointInUse(bind, _)
-        //                     | ApplicationErr::NoPortAvailable(bind)
-        //                     | ApplicationErr::AddressNotAvailable(bind, _)
-        //                     | ApplicationErr::PermissionDenied(bind, _)
-        //                     | ApplicationErr::TooManyOpenFiles(bind)
-        //                     | ApplicationErr::FileTableFull(bind) => {
-        //                         self.app_bounds.get(&bind.id()).expect("Exists")
-        //                     }
-        //                     ApplicationErr::ConnectionAborted(bind)
-        //                     | ApplicationErr::DestinationRequired(bind)
-        //                     | ApplicationErr::BadHandle(bind)
-        //                     | ApplicationErr::NotSocket(bind)
-        //                     | ApplicationErr::InvalidArgument(bind)
-        //                     | ApplicationErr::NotSupported(bind) => {
-        //                         self.app_bounds.get(&bind.id()).expect("Exists")
-        //                     }
-        //                     // conn is dead, drop its routing entry
-        //                     ApplicationErr::HostUnreachable(conn)
-        //                     | ApplicationErr::NetworkUnreachable(conn)
-        //                     | ApplicationErr::Refused(conn)
-        //                     | ApplicationErr::Reset(conn)
-        //                     | ApplicationErr::TimedOut(conn)
-        //                     | ApplicationErr::BrokenPipe(conn)
-        //                     | ApplicationErr::NotConnected(conn) => {
-        //                         &self.app_connections.remove(&conn.id()).expect("Exists")
-        //                     }
-        //                     ApplicationErr::InProgress(conn)
-        //                     | ApplicationErr::AlreadyConnecting(conn) => {
-        //                         self.app_connections.get(&conn.id()).expect("Exists")
-        //                     }
-        //                     ApplicationErr::AlreadyConnected(conn)
-        //                     | ApplicationErr::WouldBlock(conn)
-        //                     | ApplicationErr::MessageTooBig(conn)
-        //                     | ApplicationErr::NoBufferSpace(conn)
-        //                     | ApplicationErr::NetworkDown(conn)
-        //                     | ApplicationErr::Interrupted(conn) => {
-        //                         self.app_connections.get(&conn.id()).expect("Exists")
-        //                     }
-        //                 },
-        //             };
-        //             EventType::ToApplication(*app, ApplicationEvent::FromTransport(event))
-        //         }
-        //     };
-        //     events.push((ts, event));
-        // }
         events
     }
 
@@ -149,51 +57,51 @@ impl TransportLayer {
         app: ApplicationLayerId,
         event: ApplicationToTransport,
     ) -> Vec<(Duration, TransportOutput)> {
-        let mut sock_ctx = ctx.view(self.id);
         match event {
-            ApplicationToTransport::Bind(endpoint) => {
-                match self.socket_impl.bind(&mut sock_ctx, endpoint) {
+            ApplicationToTransport::Bind(id) => {
+                let requested_ep = ctx
+                    .requested_endpoint_for_bind(id)
+                    .expect("Creating a BindId should make it exist");
+                match self
+                    .socket_impl
+                    .bind(&mut ctx.view(self.id), id, requested_ep)
+                {
                     Ok(ep) => {
-                        let bind_id = ctx.register_bind(self.id, app, ep);
+                        ctx.set_bind_bound(id, self.id, ep);
                         vec![(
                             Duration::ZERO,
-                            TransportOutput::ToApplication(TransportToApplication::Bound(
-                                bind_id, ep,
-                            )),
+                            TransportOutput::ToApplication(TransportToApplication::Bound(id, ep)),
                         )]
                     }
                     Err(err) => {
+                        ctx.set_bind_failed(id);
                         vec![(
                             Duration::ZERO,
-                            TransportOutput::ToApplication(TransportToApplication::Error(
-                                None, err,
-                            )),
+                            TransportOutput::ToApplication(TransportToApplication::Error(err)),
                         )]
                     }
                 }
             }
             ApplicationToTransport::Listen(bind) => {
-                match self.socket_impl.listen(&mut sock_ctx, bind) {
+                match self.socket_impl.listen(&mut ctx.view(self.id), bind) {
                     Ok(_) => {
                         vec![]
                     }
                     Err(e) => vec![(
                         Duration::ZERO,
-                        TransportOutput::ToApplication(TransportToApplication::Error(
-                            Some(bind),
-                            e,
-                        )),
+                        TransportOutput::ToApplication(TransportToApplication::Error(e)),
                     )],
                 }
             }
-            ApplicationToTransport::Connect(bind, conn, remote) => {
-                todo!()
+            ApplicationToTransport::Connect(bind, remote) => {
+                self.socket_impl
+                    .connect(&mut ctx.view(self.id), bind, remote)
             }
             ApplicationToTransport::Send(conn, data) => {
                 todo!()
             }
-            ApplicationToTransport::Close(conn) => self.socket_impl.close(&mut sock_ctx, conn),
-            ApplicationToTransport::Unbind(bind) => self.socket_impl.unbind(&mut sock_ctx, bind),
+            ApplicationToTransport::Close(conn) => todo!(),
+            ApplicationToTransport::Unbind(bind) => todo!(),
         }
     }
 
@@ -220,34 +128,89 @@ impl TransportLayer {
 
     fn sim_event(
         &self,
-        ctx: &SimCtx,
+        ctx: &mut SimCtx,
         delay: Duration,
         event: TransportOutput,
     ) -> Vec<(SimTime, EventType)> {
         let ts = ctx.now() + delay;
         let event = match event {
             TransportOutput::ToApplication(TransportToApplication::Bound(id, ep)) => {
-                match ctx.application_for_bind(id) {
-                    Some(app) => EventType::ToApplication(
-                        app,
-                        ApplicationEvent::FromTransport(TransportToApplication::Bound(id, ep)),
-                    ),
-                    None => unreachable!(
-                        "No BindMetadata was found for the above BindId, this should not happen as registration happend 1 step ago."
-                    ),
-                }
+                let app = ctx.application_for_bind(id).expect("No BindMetadata was found for the above BindId, this should not happen as ApplicationLayerId is taken during bind creation");
+                EventType::ToApplication(
+                    app,
+                    ApplicationEvent::FromTransport(TransportToApplication::Bound(id, ep)),
+                )
             }
-            TransportOutput::ToApplication(TransportToApplication::Error(_, e)) => {
-                todo!()
+            TransportOutput::ToApplication(TransportToApplication::Error(e)) => {
+                let app = self.app_from_application_err(ctx, &e);
+                EventType::ToApplication(
+                    app,
+                    ApplicationEvent::FromTransport(TransportToApplication::Error(e)),
+                )
+            }
+            TransportOutput::ToApplication(TransportToApplication::Accepted(conn)) => {
+                ctx.set_conn_connected(conn);
+                let app = ctx.application_for_conn(conn).expect("A newly created ConnectionId should have a corresponding application associated with it");
+                EventType::ToApplication(
+                    app,
+                    ApplicationEvent::FromTransport(TransportToApplication::Accepted(conn)),
+                )
+            }
+            TransportOutput::ToApplication(TransportToApplication::Connected(conn)) => {
+                ctx.set_conn_connected(conn);
+                let app = ctx.application_for_conn(conn).expect("A newly created ConnectionId should have a corresponding application associated with it");
+                EventType::ToApplication(
+                    app,
+                    ApplicationEvent::FromTransport(TransportToApplication::Connected(conn)),
+                )
             }
             TransportOutput::ToApplication(TransportToApplication::Received(_, _)) => todo!(),
             TransportOutput::ToApplication(TransportToApplication::Writable(_, _)) => todo!(),
-            TransportOutput::ToApplication(TransportToApplication::Disconnected(_)) => todo!(),
-            TransportOutput::ToApplication(TransportToApplication::Connected(_, _)) => todo!(),
-            TransportOutput::ToApplication(TransportToApplication::Accepted(_, _)) => todo!(),
+            TransportOutput::ToApplication(TransportToApplication::Disconnected(conn)) => {
+                ctx.set_conn_disconnected(conn);
+                let app = ctx.application_for_conn(conn).expect(
+                    "ApplicationLayerId should exist for disconnected call on a ConnectionId",
+                );
+                EventType::ToApplication(
+                    app,
+                    ApplicationEvent::FromTransport(TransportToApplication::Disconnected(conn)),
+                )
+            }
             TransportOutput::ToSelf(TransportToSelf::Callback(_)) => todo!(),
             TransportOutput::ToNetwork(transport_to_network) => todo!(),
         };
         vec![(ts, event)]
+    }
+
+    fn app_from_application_err(&self, ctx: &SimCtx, err: &ApplicationErr) -> ApplicationLayerId {
+        match err {
+            ApplicationErr::BadHandle(id)
+            | ApplicationErr::NoPortAvailable(id)
+            | ApplicationErr::InvalidArgument(id)
+            | ApplicationErr::EndpointInUse(id, _)
+            | ApplicationErr::AddressNotAvailable(id, _)
+            | ApplicationErr::PermissionDenied(id, _)
+            | ApplicationErr::NotSupported(id)=>{
+                ctx.application_for_bind(*id).
+                    expect("No BindMetadata was found for the above BindId, this should not happen as ApplicationLayerId is taken during bind creation")
+            }
+            ApplicationErr::ConnectionAborted(bind_id) => todo!(),
+            ApplicationErr::DestinationRequired(bind_id) => todo!(),
+            ApplicationErr::HostUnreachable(connection_handle) => todo!(),
+            ApplicationErr::NetworkUnreachable(connection_handle) => todo!(),
+            ApplicationErr::Refused(connection_handle) => todo!(),
+            ApplicationErr::Reset(connection_handle) => todo!(),
+            ApplicationErr::TimedOut(connection_handle) => todo!(),
+            ApplicationErr::BrokenPipe(connection_handle) => todo!(),
+            ApplicationErr::NotConnected(connection_handle) => todo!(),
+            ApplicationErr::InProgress(connection_handle) => todo!(),
+            ApplicationErr::AlreadyConnecting(connection_handle) => todo!(),
+            ApplicationErr::AlreadyConnected(connection_handle) => todo!(),
+            ApplicationErr::WouldBlock(connection_handle) => todo!(),
+            ApplicationErr::MessageTooBig(connection_handle) => todo!(),
+            ApplicationErr::NoBufferSpace(connection_handle) => todo!(),
+            ApplicationErr::NetworkDown(connection_handle) => todo!(),
+            ApplicationErr::Interrupted(connection_handle) => todo!(),
+        }
     }
 }

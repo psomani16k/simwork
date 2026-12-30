@@ -1,9 +1,6 @@
 use crate::{
-    application::{
-        events::{ApplicationErr, ApplicationOutput},
-        handles::{Connected, ConnectionHandle, Disconnected},
-    },
-    context::{application::AppCtx, bind::BindId},
+    application::events::{ApplicationErr, ApplicationOutput},
+    context::{application::AppCtx, bind::BindId, connection::ConnectionId},
 };
 use simwork_util::{address::Endpoint, duration::Duration, id::CallbackId, size::Size};
 
@@ -28,40 +25,28 @@ pub trait ApplicationImpl {
     fn on_connected(
         &mut self,
         ctx: &mut AppCtx,
-        bind: BindId,
-        conn: ConnectionHandle<Connected>,
-        remote: Endpoint,
+        conn: ConnectionId,
     ) -> Vec<(Duration, ApplicationOutput)>;
 
     fn on_accepted(
         &mut self,
         ctx: &mut AppCtx,
-        bind: BindId,
-        conn: ConnectionHandle<Connected>,
-        remote: Endpoint,
+        conn: ConnectionId,
     ) -> Vec<(Duration, ApplicationOutput)>;
 
     /// `conn` is dead once this returns
-    fn on_disconnected(
-        &mut self,
-        ctx: &mut AppCtx,
-        conn: ConnectionHandle<Disconnected>,
-    ) -> Vec<(Duration, ApplicationOutput)>;
+    fn on_disconnected(&mut self, ctx: &mut AppCtx, conn: ConnectionId) -> Vec<(Duration, ApplicationOutput)>;
 
     /// fill `buf` and return how much was written; zero sends nothing
     fn on_sendable(
         &mut self,
         ctx: &mut AppCtx,
-        conn: ConnectionHandle<Connected>,
+        conn: ConnectionId,
         buf: &mut [u8],
     ) -> (Duration, Size);
 
-    fn on_receive(
-        &mut self,
-        ctx: &mut AppCtx,
-        conn: ConnectionHandle<Connected>,
-        data: Vec<u8>,
-    ) -> Vec<(Duration, ApplicationOutput)>;
+    fn on_receive(&mut self, ctx: &mut AppCtx, data: Vec<u8>)
+    -> Vec<(Duration, ApplicationOutput)>;
 
     fn on_receive_from(
         &mut self,
@@ -71,7 +56,7 @@ pub trait ApplicationImpl {
         data: Vec<u8>,
     ) -> Vec<(Duration, ApplicationOutput)>;
 
-    fn on_socket_error(
+    fn on_error(
         &mut self,
         ctx: &mut AppCtx,
         err: ApplicationErr,

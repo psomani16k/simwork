@@ -5,7 +5,7 @@ use crate::{
     event::EventType,
     link::{events::LinkEvent, id::LinkLayerId},
     physical::{
-        events::{PhysicalEvent, ChannelOutput, ChannelToSelf, LinkToPhysical},
+        events::{ChannelOutput, ChannelToSelf, LinkToPhysical, PhysicalEvent},
         id::PhysicalLayerId,
         interface::PhysicalLayerImpl,
     },
