@@ -63,27 +63,27 @@ impl Sim {
             EventType::ToApplication(app_id, event) => {
                 let app = self.applications.get_mut(&app_id).expect("Exists");
                 let new_events = app.handle_event(&mut self.ctx, event);
-                let _ = self.schedule_raw_events(new_events);
+                self.queue.push_events(new_events);
             }
             EventType::ToTransport(socket_id, event) => {
                 let socket = self.sockets.get_mut(&socket_id).expect("Exists");
                 let new_events = socket.handle_event(&mut self.ctx, event);
-                let _ = self.schedule_raw_events(new_events);
+                self.queue.push_events(new_events);
             }
             EventType::ToNetwork(node_id, event) => {
                 let node = self.nodes.get_mut(&node_id).expect("Exists");
                 let new_events = node.handle_event(&mut self.ctx, event);
-                let _ = self.schedule_raw_events(new_events);
+                self.queue.push_events(new_events);
             }
             EventType::ToLink(device_id, event) => {
                 let device = self.devices.get_mut(&device_id).expect("Exists");
                 let new_events = device.handle_event(&mut self.ctx, event);
-                let _ = self.schedule_raw_events(new_events);
+                self.queue.push_events(new_events);
             }
             EventType::ToPhysical(channel_id, event) => {
                 let channel = self.channels.get_mut(&channel_id).expect("Exists");
                 let new_events = channel.handle_event(&mut self.ctx, event);
-                let _ = self.schedule_raw_events(new_events);
+                self.queue.push_events(new_events);
             }
         }
     }
@@ -97,7 +97,7 @@ impl Sim {
 
     pub fn schedule(&mut self, at: SimTime, event_type: EventType) -> EventId {
         let id = self.ctx.next_id();
-        self.queue.push_event(Event::new(id, at, event_type));
+        self.queue.push_events(vec![Event::new(id, at, event_type)]);
         id
     }
 }

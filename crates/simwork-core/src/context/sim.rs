@@ -1,5 +1,8 @@
-use simwork_util::{address::Endpoint, id::Id};
-use std::collections::HashMap;
+use simwork_util::{
+    address::Endpoint,
+    id::{CallbackId, Id},
+};
+use std::collections::{HashMap, HashSet};
 
 use simwork_util::{duration::Duration, id::IdGenerator, time::SimTime};
 
@@ -15,6 +18,7 @@ use crate::{
         physical::ChannelContext,
         transport::TransportLayerContext,
     },
+    event::EventId,
     link::id::LinkLayerId,
     network::id::NetworkLayerId,
     physical::id::PhysicalLayerId,
@@ -30,6 +34,10 @@ pub struct SimCtx {
 
     pub binds: HashMap<BindId, BindMetadata>,
     pub connections: HashMap<ConnectionId, ConnectionMetadata>,
+
+    pub callbacks: HashMap<CallbackId, EventId>,
+
+    pub pending_cancellation: HashSet<EventId>,
 
     pub app_ctx: HashMap<ApplicationLayerId, ApplicationLayerContext>,
     pub tran_ctx: HashMap<TransportLayerId, TransportLayerContext>,
@@ -64,6 +72,12 @@ impl SimCtx {
         // this invariance should be held. There should be no way of creating a node without it
         // being registered in the ctx.
         self.nodes.get(&id).expect("Node for a given id exists")
+    }
+
+    // callbacks
+
+    pub fn register_callback(&mut self, callback: CallbackId, event: EventId) {
+        self.callbacks.insert(callback, event);
     }
 
     // binds

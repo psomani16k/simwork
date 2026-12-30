@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use crate::{
     context::{physical::ChanCtx, sim::SimCtx},
-    event::EventType,
+    event::{Event, EventType},
     link::{events::LinkEvent, id::LinkLayerId},
     physical::{
         events::{ChannelOutput, ChannelToSelf, LinkToPhysical, PhysicalEvent},
@@ -10,7 +10,7 @@ use crate::{
         interface::PhysicalLayerImpl,
     },
 };
-use simwork_util::{address::MacAddress, duration::Duration, time::SimTime};
+use simwork_util::{address::MacAddress, duration::Duration};
 
 pub struct PhysicalLayer {
     id: PhysicalLayerId,
@@ -24,11 +24,7 @@ impl PhysicalLayer {
         self.id
     }
 
-    pub fn handle_event(
-        &mut self,
-        ctx: &mut SimCtx,
-        event: PhysicalEvent,
-    ) -> Vec<(SimTime, EventType)> {
+    pub fn handle_event(&mut self, ctx: &mut SimCtx, event: PhysicalEvent) -> Vec<Event> {
         let event_data = match event {
             PhysicalEvent::FromSelf(from_self) => self.handle_event_from_self(ctx, from_self),
             PhysicalEvent::FromDevice(source, from_device) => {
@@ -48,7 +44,7 @@ impl PhysicalLayer {
                         EventType::ToLink(device_id, LinkEvent::FromPhysical(channel_to_device))
                     }
                 };
-                Some((ctx.now() + delay, event))
+                Some(Event::new(ctx.next_id(), ctx.now() + delay, event))
             })
             .collect()
     }

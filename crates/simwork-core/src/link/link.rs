@@ -1,6 +1,6 @@
 use crate::{
     context::{link::LinkCtx, sim::SimCtx},
-    event::EventType,
+    event::{Event, EventType},
     link::{
         events::{LinkEvent, LinkOutput, LinkToSelf, NetworkToLink, PhysicalToLink},
         id::LinkLayerId,
@@ -9,7 +9,7 @@ use crate::{
     network::{events::NetworkEvent, id::NetworkLayerId},
     physical::{events::PhysicalEvent, id::PhysicalLayerId},
 };
-use simwork_util::{address::MacAddress, duration::Duration, time::SimTime};
+use simwork_util::{address::MacAddress, duration::Duration};
 
 pub struct LinkLayer {
     id: LinkLayerId,
@@ -21,11 +21,7 @@ pub struct LinkLayer {
 }
 
 impl LinkLayer {
-    pub fn handle_event(
-        &mut self,
-        ctx: &mut SimCtx,
-        event: LinkEvent,
-    ) -> Vec<(SimTime, EventType)> {
+    pub fn handle_event(&mut self, ctx: &mut SimCtx, event: LinkEvent) -> Vec<Event> {
         let event_data = match event {
             LinkEvent::FromSelf(from_self) => self.handle_event_from_self(ctx, from_self),
             LinkEvent::FromNetwork(from_node) => self.handle_event_from_node(ctx, from_node),
@@ -49,7 +45,7 @@ impl LinkLayer {
                         PhysicalEvent::FromDevice(self.mac_address, device_to_channel),
                     ),
                 };
-                (ctx.now() + delay, event)
+                Event::new(ctx.next_id(), ctx.now() + delay, event)
             })
             .collect()
     }

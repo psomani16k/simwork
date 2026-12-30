@@ -10,13 +10,15 @@ pub struct EventQueue {
 }
 
 impl EventQueue {
-    pub fn push_event(&mut self, event: Event) {
-        let sort_key = EventSortKey {
-            uid: event.id(),
-            timestamp: event.timestamp(),
-        };
-        self.queue.insert(sort_key);
-        self.events.insert(event.id(), event);
+    pub fn push_events(&mut self, events: Vec<Event>) {
+        events.into_iter().for_each(|event| {
+            let sort_key = EventSortKey {
+                uid: event.id(),
+                timestamp: event.timestamp(),
+            };
+            self.queue.insert(sort_key);
+            self.events.insert(event.id(), event);
+        });
     }
 
     pub fn cancel_event(&mut self, event_id: EventId) {

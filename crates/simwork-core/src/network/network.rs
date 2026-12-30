@@ -3,7 +3,7 @@ use std::collections::HashMap;
 
 use crate::{
     context::{network::NetCtx, sim::SimCtx},
-    event::EventType,
+    event::{Event, EventType},
     link::{events::LinkEvent, id::LinkLayerId},
     network::{
         events::{
@@ -14,7 +14,7 @@ use crate::{
     },
     transport::{events::TransportLayerEvent, id::TransportLayerId},
 };
-use simwork_util::{address::MacAddress, duration::Duration, time::SimTime};
+use simwork_util::{address::MacAddress, duration::Duration};
 
 pub struct NetworkLayer {
     id: NetworkLayerId,
@@ -29,11 +29,7 @@ impl NetworkLayer {
         self.id
     }
 
-    pub fn handle_event(
-        &mut self,
-        ctx: &mut SimCtx,
-        event: NetworkEvent,
-    ) -> Vec<(SimTime, EventType)> {
+    pub fn handle_event(&mut self, ctx: &mut SimCtx, event: NetworkEvent) -> Vec<Event> {
         let event_data = match event {
             NetworkEvent::FromSelf(from_self) => self.handle_event_from_self(ctx, from_self),
             NetworkEvent::FromTransport(from_socket) => {
@@ -61,7 +57,7 @@ impl NetworkLayer {
                         EventType::ToLink(device_id, LinkEvent::FromNetwork(node_to_device))
                     }
                 };
-                Some((ctx.now() + delay, event))
+                Some(Event::new(ctx.next_id(), ctx.now() + delay, event))
             })
             .collect();
         events

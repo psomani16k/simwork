@@ -4,7 +4,7 @@ use crate::{
         id::ApplicationLayerId,
     },
     context::{node::NodeId, sim::SimCtx},
-    event::EventType,
+    event::{Event, EventType},
     network::id::NetworkLayerId,
     transport::{
         events::{
@@ -15,7 +15,7 @@ use crate::{
         interface::TransportLayerImpl,
     },
 };
-use simwork_util::{duration::Duration, time::SimTime};
+use simwork_util::duration::Duration;
 
 pub struct TransportLayer {
     id: TransportLayerId,
@@ -25,11 +25,7 @@ pub struct TransportLayer {
 }
 
 impl TransportLayer {
-    pub fn handle_event(
-        &mut self,
-        ctx: &mut SimCtx,
-        event: TransportLayerEvent,
-    ) -> Vec<(SimTime, EventType)> {
+    pub fn handle_event(&mut self, ctx: &mut SimCtx, event: TransportLayerEvent) -> Vec<Event> {
         // send incoming requests to `socket_impl` and get the subsequent outputs
         let output_events = {
             match event {
@@ -43,10 +39,10 @@ impl TransportLayer {
             }
         };
 
-        let mut events = Vec::new();
+        let mut events = Vec::with_capacity(output_events.len());
         for (delay, data) in output_events {
-            let mut transformed = self.sim_event(ctx, delay, data);
-            events.append(&mut transformed);
+            let transformed = self.sim_event(ctx, delay, data);
+            events.push(transformed);
         }
         events
     }
@@ -134,14 +130,10 @@ impl TransportLayer {
         }
     }
 
-    fn sim_event(
-        &self,
-        ctx: &mut SimCtx,
-        delay: Duration,
-        event: TransportOutput,
-    ) -> Vec<(SimTime, EventType)> {
+    fn sim_event(&self, ctx: &mut SimCtx, delay: Duration, event: TransportOutput) -> Event {
+        let event_id = ctx.next_id();
         let ts = ctx.now() + delay;
-        let event = match event {
+        let event_type = match event {
             TransportOutput::ToApplication(TransportToApplication::Bound(id, ep)) => {
                 let app = ctx.application_for_bind(id).expect("No BindMetadata was found for the above BindId, this should not happen as ApplicationLayerId is taken during bind creation");
                 EventType::ToApplication(
@@ -196,13 +188,16 @@ impl TransportLayer {
                     ApplicationEvent::FromTransport(TransportToApplication::Disconnected(conn)),
                 )
             }
-            TransportOutput::ToSelf(TransportToSelf::Callback(id)) => EventType::ToTransport(
-                self.id,
-                TransportLayerEvent::FromSelf(TransportToSelf::Callback(id)),
-            ),
+            TransportOutput::ToSelf(TransportToSelf::Callback(id)) => {
+                ctx.register_callback(id, event_id);
+                EventType::ToTransport(
+                    self.id,
+                    TransportLayerEvent::FromSelf(TransportToSelf::Callback(id)),
+                )
+            }
             TransportOutput::ToNetwork(transport_to_network) => todo!(),
         };
-        vec![(ts, event)]
+        Event::new(event_id, ts, event_type)
     }
 
     fn app_from_application_err(&self, ctx: &SimCtx, err: &ApplicationErr) -> ApplicationLayerId {
