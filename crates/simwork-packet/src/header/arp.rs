@@ -228,3 +228,61 @@ impl From<[u8; 2]> for ArpOperation {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::header::tests::assert_layout;
+
+    fn header(operation: ArpOperation) -> ArpHeader {
+        ArpHeader::new(
+            operation,
+            MacAddress::new([0x02, 0, 0, 0, 0, 0x01]),
+            Ipv4Address::new([10, 0, 0, 1]),
+            MacAddress::new([0x02, 0, 0, 0, 0, 0x02]),
+            Ipv4Address::new([10, 0, 0, 2]),
+        )
+    }
+
+    #[test]
+    fn layout() {
+        assert_layout(header(ArpOperation::Request), 28);
+    }
+
+    #[test]
+    fn wire_format() {
+        let bytes: Vec<u8> = header(ArpOperation::Request).into();
+        #[rustfmt::skip]
+        assert_eq!(bytes, [
+            0x00, 0x01, 0x08, 0x00, 6, 4, 0x00, 0x01, // ethernet, ipv4, lengths, request
+            0x02, 0, 0, 0, 0, 0x01, 10, 0, 0, 1, // sender
+            0x02, 0, 0, 0, 0, 0x02, 10, 0, 0, 2, // target
+        ]);
+    }
+
+    #[test]
+    fn accessors_return_what_was_built() {
+        let h = header(ArpOperation::Reply);
+        assert_eq!(h.hardware_type(), HardwareType::Ethernet);
+        assert_eq!(h.protocol_type(), EtherType::Ipv4);
+        assert_eq!(h.operation(), ArpOperation::Reply);
+        assert_eq!(h.sender_hardware_addr().octets(), [0x02, 0, 0, 0, 0, 0x01]);
+        assert_eq!(h.sender_protocol_addr().octets(), [10, 0, 0, 1]);
+        assert_eq!(h.target_hardware_addr().octets(), [0x02, 0, 0, 0, 0, 0x02]);
+        assert_eq!(h.target_protocol_addr().octets(), [10, 0, 0, 2]);
+    }
+
+    #[test]
+    fn enums_round_trip() {
+        for op in [
+            ArpOperation::Request,
+            ArpOperation::Reply,
+            ArpOperation::Unknown([0, 9]),
+        ] {
+            assert_eq!(ArpOperation::from(Into::<[u8; 2]>::into(op)), op);
+        }
+        for hw in [HardwareType::Ethernet, HardwareType::Unknown([0, 6])] {
+            assert_eq!(HardwareType::from(Into::<[u8; 2]>::into(hw)), hw);
+        }
+    }
+}

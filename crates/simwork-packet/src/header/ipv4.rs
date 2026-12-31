@@ -165,3 +165,54 @@ impl Into<Vec<u8>> for Ipv4Options {
         return actual.to_vec();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{checksum, header::tests::assert_layout};
+    use simwork_util::id::IdGenerator;
+
+    fn header(options_len: u8) -> Ipv4Header {
+        Ipv4Header {
+            version_ihl: 0x45 + options_len / 4,
+            type_of_service: 0,
+            total_len: [0; 2],
+            identification: [0; 2],
+            flags_fragment_offset: [0; 2],
+            ttl: 64,
+            protocol: 17,
+            header_checksum: [0; 2],
+            source_addr: [10, 0, 0, 1],
+            dest_addr: [10, 0, 0, 2],
+            options: Ipv4Options {
+                len: options_len,
+                buf: [0; 40],
+            },
+        }
+    }
+
+    #[test]
+    fn layout_with_and_without_options() {
+        for options_len in [0, 4, 40] {
+            assert_layout(header(options_len), 20 + options_len as usize);
+        }
+    }
+
+    #[test]
+    fn source_addr_is_read_back() {
+        assert_eq!(header(0).source_addr().octets(), [10, 0, 0, 1]);
+    }
+
+    #[test]
+    #[ignore = "wrap doesn't fill in total_len and header_checksum yet"]
+    fn wrap_fills_length_and_checksum() {
+        let ids = IdGenerator::new();
+        let packet = Packet::from_raw_data(vec![0; 10], ids.next()).wrap(header(0), ids.next());
+        let bytes: Vec<u8> = packet.into();
+        assert_eq!(bytes[2..4], [0, 30]);
+        assert_eq!(
+            checksum::fold(checksum::sum(bytes[..20].to_vec(), 0)),
+            0xffff
+        );
+    }
+}

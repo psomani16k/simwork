@@ -119,3 +119,40 @@ impl Into<Vec<u8>> for Ipv6Header {
         bytes
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::header::tests::assert_layout;
+    use simwork_util::id::IdGenerator;
+
+    fn header() -> Ipv6Header {
+        Ipv6Header {
+            version_traffic_class_flow_label: [0x60, 0, 0, 0],
+            payload_len: [0; 2],
+            next_header: 17,
+            hop_limit: 64,
+            source_addr: [1; 16],
+            dest_addr: [2; 16],
+        }
+    }
+
+    #[test]
+    fn layout() {
+        assert_layout(header(), 40);
+    }
+
+    #[test]
+    fn source_addr_is_read_back() {
+        assert_eq!(header().source_addr().octets(), [1; 16]);
+    }
+
+    #[test]
+    #[ignore = "wrap doesn't fill in payload_len yet"]
+    fn wrap_fills_payload_length() {
+        let ids = IdGenerator::new();
+        let packet = Packet::from_raw_data(vec![0; 10], ids.next()).wrap(header(), ids.next());
+        let bytes: Vec<u8> = packet.into();
+        assert_eq!(bytes[4..6], [0, 10]);
+    }
+}

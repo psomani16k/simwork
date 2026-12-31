@@ -126,3 +126,52 @@ impl IndexMut<usize> for Header {
         }
     }
 }
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use simwork_util::address::{Ipv4Address, MacAddress};
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+
+    /// Numbers every byte through `index_mut`, then expects `index`, `into` and `size` to agree.
+    pub(crate) fn assert_layout<H>(mut header: H, len: usize)
+    where
+        H: Copy + SizeOf + IndexMut<usize, Output = u8> + Into<Vec<u8>>,
+    {
+        assert_eq!(header.size(), Size::from_bytes(len as u32));
+        for i in 0..len {
+            header[i] = i as u8 + 1;
+        }
+        let expected: Vec<u8> = (1..=len as u8).collect();
+        assert_eq!((0..len).map(|i| header[i]).collect::<Vec<_>>(), expected);
+        assert_eq!(header.into(), expected);
+
+        assert!(catch_unwind(AssertUnwindSafe(|| header[len])).is_err());
+        assert!(catch_unwind(AssertUnwindSafe(|| header[len] = 0)).is_err());
+    }
+
+    #[test]
+    fn enum_forwards_to_the_inner_header() {
+        let mac = MacAddress::BROADCAST;
+        let ip = Ipv4Address::UNSPECIFIED;
+        assert_layout(Header::Tcp(TcpHeader::default()), 20);
+        assert_layout(
+            Header::Ethernet(EthernetHeader::new(mac, mac, ethernet::EtherType::Arp)),
+            14,
+        );
+        assert_layout(
+            Header::Arp(ArpHeader::new(arp::ArpOperation::Reply, mac, ip, mac, ip)),
+            28,
+        );
+        assert_layout(Header::RawData, 0);
+    }
+
+    #[test]
+    fn predicates_match_only_their_own_variant() {
+        let tcp = Header::Tcp(TcpHeader::default());
+        assert!(tcp.is_tcp());
+        assert!(!tcp.is_udp() && !tcp.is_ipv4() && !tcp.is_ipv6());
+        assert!(!tcp.is_arp() && !tcp.is_raw_data());
+        assert!(Header::RawData.is_raw_data() && !Header::RawData.is_tcp());
+    }
+}

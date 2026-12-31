@@ -129,3 +129,55 @@ impl IndexMut<usize> for EthernetPaddingFcs {
         );
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn padding_then_fcs() {
+        for padding in [0u8, 1, 46] {
+            let mut trailer = EthernetPaddingFcs::new(padding);
+            assert_eq!(trailer.size(), Size::from_bytes(padding as u32));
+            trailer.set_fcs([1, 2, 3, 4]);
+            assert_eq!(trailer.size(), Size::from_bytes(padding as u32 + 4));
+
+            let bytes: Vec<u8> = Trailer::EthernetTrailer(trailer).into();
+            assert_eq!(
+                bytes,
+                [vec![0; padding as usize], vec![1, 2, 3, 4]].concat()
+            );
+            for (i, byte) in bytes.iter().enumerate() {
+                assert_eq!(trailer[i], *byte);
+            }
+        }
+    }
+
+    #[test]
+    fn index_mut_reaches_padding_and_fcs() {
+        let mut trailer = EthernetPaddingFcs::new(2);
+        trailer.set_fcs([0; 4]);
+        for i in 0..6 {
+            trailer[i] = i as u8;
+        }
+        assert_eq!(Into::<Vec<u8>>::into(trailer), [0, 1, 2, 3, 4, 5]);
+    }
+
+    #[test]
+    #[should_panic(expected = "out of bounds")]
+    fn fcs_is_out_of_bounds_until_set() {
+        EthernetPaddingFcs::new(2)[2];
+    }
+
+    #[test]
+    #[should_panic(expected = "at most 46 bytes")]
+    fn too_much_padding_panics() {
+        EthernetPaddingFcs::new(47);
+    }
+
+    #[test]
+    fn none_is_empty() {
+        assert_eq!(Trailer::None.size(), Size::ZERO);
+        assert!(Into::<Vec<u8>>::into(Trailer::None).is_empty());
+    }
+}

@@ -187,9 +187,69 @@ impl From<[u8; 2]> for EtherType {
 
 #[cfg(test)]
 mod tests {
-    use super::crc32;
-    use crate::Packet;
+    use super::*;
+    use crate::header::tests::assert_layout;
     use simwork_util::id::IdGenerator;
+
+    const SRC: [u8; 6] = [0x02, 0, 0, 0, 0, 0x01];
+    const DST: [u8; 6] = [0x02, 0, 0, 0, 0, 0x02];
+
+    fn header() -> EthernetHeader {
+        EthernetHeader::new(MacAddress::new(SRC), MacAddress::new(DST), EtherType::Ipv4)
+    }
+
+    #[test]
+    fn layout() {
+        assert_layout(header(), 14);
+    }
+
+    #[test]
+    fn destination_goes_first_on_the_wire() {
+        let bytes: Vec<u8> = header().into();
+        assert_eq!(bytes, [&DST[..], &SRC[..], &[0x08, 0x00]].concat());
+        assert_eq!(header().source_mac(), MacAddress::new(SRC));
+        assert_eq!(header().destination_mac(), MacAddress::new(DST));
+        assert_eq!(header().ether_type(), EtherType::Ipv4);
+    }
+
+    #[test]
+    fn ether_types_round_trip() {
+        for (ty, raw) in [
+            (EtherType::Ipv4, [0x08, 0x00]),
+            (EtherType::Ipv6, [0x86, 0xdd]),
+            (EtherType::Arp, [0x08, 0x06]),
+            (EtherType::Unknown([0x88, 0xcc]), [0x88, 0xcc]),
+        ] {
+            assert_eq!(Into::<[u8; 2]>::into(ty), raw);
+            assert_eq!(EtherType::from(raw), ty);
+        }
+    }
+
+    /// Payloads 0, 1, 2, ... of each length; frame sizes and FCS bytes come from Python's zlib.
+    #[test]
+    fn frames_around_the_minimum_size() {
+        for (len, frame_len, fcs) in [
+            (0u8, 64, [0xa9, 0xe8, 0x2e, 0xb4]),
+            (16, 64, [0x4b, 0x9e, 0x40, 0xc8]),
+            (45, 64, [0x03, 0x85, 0x8a, 0x8e]),
+            (46, 64, [0x76, 0xd9, 0x55, 0xcb]),
+            (47, 65, [0x92, 0x63, 0x79, 0xb7]),
+        ] {
+            let ids = IdGenerator::new();
+            let payload: Vec<u8> = (0..len).collect();
+            let frame =
+                Packet::from_raw_data(payload.clone(), ids.next()).wrap(header(), ids.next());
+            let bytes: Vec<u8> = frame.into();
+            assert_eq!(bytes.len(), frame_len, "payload of {len}");
+            assert_eq!(bytes[14..14 + len as usize], payload);
+            assert!(
+                bytes[14 + len as usize..frame_len - 4]
+                    .iter()
+                    .all(|b| *b == 0)
+            );
+            assert_eq!(bytes[frame_len - 4..], fcs, "payload of {len}");
+        }
+    }
 
     #[test]
     fn crc32_check_value() {

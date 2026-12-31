@@ -276,3 +276,117 @@ impl Into<Vec<u8>> for TcpOptions {
         return actual.to_vec();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::header::tests::assert_layout;
+    use simwork_util::{
+        address::{Ipv4Address, Ipv6Address},
+        id::IdGenerator,
+    };
+
+    fn v4(last: u8) -> IpAddress {
+        IpAddress::Ipv4(Ipv4Address::new([192, 168, 0, last]))
+    }
+
+    /// 2001:db8::`last`
+    fn v6(last: u8) -> IpAddress {
+        let mut octets = [0; 16];
+        octets[..4].copy_from_slice(&[0x20, 0x01, 0x0d, 0xb8]);
+        octets[15] = last;
+        IpAddress::Ipv6(Ipv6Address::new(octets))
+    }
+
+    fn syn_ack() -> TcpHeader {
+        let mut header = TcpHeader::default();
+        header.set_src_port(12345);
+        header.set_dest_port(80);
+        header.set_seq_number(0x0102_0304);
+        header.set_syn();
+        header.set_ack(0x0506_0708);
+        header
+    }
+
+    #[test]
+    fn layout_with_and_without_options() {
+        for options_len in [0, 4, 40] {
+            let mut header = TcpHeader::default();
+            header.options.len = options_len;
+            assert_layout(header, 20 + options_len as usize);
+        }
+    }
+
+    #[test]
+    fn wire_format() {
+        #[rustfmt::skip]
+        let expected = [
+            0x30, 0x39, 0x00, 0x50, // ports
+            1, 2, 3, 4, 5, 6, 7, 8, // seq, ack
+            0x50, 0x12, 0xff, 0xff, // offset 5, SYN + ACK, window
+            0, 0, 0, 0, // checksum, urgent pointer
+        ];
+        assert_eq!(Into::<Vec<u8>>::into(syn_ack()), expected);
+    }
+
+    #[test]
+    fn accessors_return_what_was_set() {
+        let header = syn_ack();
+        assert_eq!(header.source_port(), Port::Tcp(12345));
+        assert_eq!(header.destination_port(), Port::Tcp(80));
+        assert_eq!(header.seq_number(), 0x0102_0304);
+        assert_eq!(header.ack_number(), 0x0506_0708);
+    }
+
+    #[test]
+    fn flags_are_independent() {
+        let flags = |h: &TcpHeader| (h.is_syn(), h.is_ack(), h.is_fin());
+        let mut header = TcpHeader::default();
+        assert_eq!(flags(&header), (false, false, false));
+        header.set_ack_number(9);
+        assert_eq!(flags(&header), (false, false, false));
+        header.set_fin();
+        assert_eq!(flags(&header), (false, false, true));
+        header.set_ack(9);
+        assert_eq!(flags(&header), (false, true, true));
+        header.set_syn();
+        assert_eq!(flags(&header), (true, true, true));
+    }
+
+    /// Expected checksums come from a separate Python implementation.
+    #[test]
+    fn verify_accepts_only_the_right_checksum() {
+        for (src, dst, checksum) in [(v4(1), v4(199), [0xa9, 0x45]), (v6(1), v6(2), [0xcf, 0xe9])] {
+            let payload = PacketData::Data(b"hello".to_vec());
+            let mut header = syn_ack();
+            assert!(!header.verify(src, dst, &payload), "0 is not a free pass");
+            header.checksum = checksum;
+            assert!(header.verify(src, dst, &payload));
+            for bit in 0..160 {
+                let mut bad = header;
+                bad[bit / 8] ^= 1 << (bit % 8);
+                assert!(!bad.verify(src, dst, &payload), "header bit {bit}");
+            }
+            assert!(!header.verify(src, dst, &PacketData::Data(b"hellp".to_vec())));
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "across IP families")]
+    fn mixed_ip_families_panic() {
+        syn_ack().verify(v4(1), v6(1), &PacketData::empty_data());
+    }
+
+    #[test]
+    #[ignore = "wrap leaves the checksum at 0"]
+    fn wrapped_segment_passes_verify() {
+        let ids = IdGenerator::new();
+        let (header, payload, _) = Packet::from_raw_data(b"hello".to_vec(), ids.next())
+            .wrap(syn_ack(), ids.next())
+            .unwrap();
+        let Header::Tcp(header) = header else {
+            panic!("wrapped in {header:?}")
+        };
+        assert!(header.verify(v4(1), v4(199), &payload));
+    }
+}
