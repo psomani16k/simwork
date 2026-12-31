@@ -84,6 +84,7 @@ Layers never call each other. Everything between them goes through the queue, ev
 | [Network layer](network-layer.md)                | design for the network layer, mostly not built |
 | [Packets](packets.md)                            | `simwork-packet`: building and reading packets |
 | [Basic types](util/README.md)                    | `simwork-util`: time, sizes, addresses, ids    |
+| [Applications](applications/README.md)           | `simwork-applications`: the ready-made apps    |
 
 Start with Simulator and Context. The lifecycle docs build on both.
 

@@ -1,131 +1,107 @@
+//! Accepts every connection and throws away what it receives. Works on TCP and UDP.
+
 use simwork_core::{
-    application::{
-        events::{ApplicationOutput, ApplicationErr},
-        handles::{Connected, ConnectionHandle, Disconnected},
-        interface::ApplicationImpl,
-    },
-    context::application::AppCtx,
-    transport::{
-        events::ApplicationToTransport,
-        handles::{BindHandle, Bound, Unbound},
-    },
+    application::{events::ApplicationErr, interface::ApplicationImpl},
+    context::{application::AppCtx, bind::BindId, callback::CallbackId, connection::ConnectionId},
 };
-use simwork_util::protocols::TransportLayerProtocol;
-use simwork_util::{address::Endpoint, duration::Duration, id::CallbackId, size::Size};
+use simwork_util::{address::Endpoint, duration::Duration, size::Size};
+
+use crate::common::{Output, Server};
 
 pub struct SinkApplication {
-    bind: Option<BindHandle<Bound>>,
+    server: Server,
     received: Size,
-    sink: Endpoint,
+}
+
+impl SinkApplication {
+    pub fn new(local: Endpoint) -> Self {
+        Self {
+            server: Server::new(local),
+            received: Size::ZERO,
+        }
+    }
 }
 
 impl ApplicationImpl for SinkApplication {
-    fn on_start(&mut self, ctx: &mut AppCtx) -> Vec<(Duration, ApplicationOutput)> {
-        let bind: BindHandle<Unbound> = ctx.next_id();
-        vec![(
-            Duration::ZERO,
-            ApplicationOutput::ToTransport(ApplicationToTransport::Bind(bind, self.sink)),
-        )]
+    fn on_start(&mut self, ctx: &mut AppCtx) -> Vec<Output> {
+        self.server.start(ctx)
     }
 
-    fn on_stop(&mut self, _ctx: &mut AppCtx) -> Vec<(Duration, ApplicationOutput)> {
-        match self.bind.take() {
-            Some(bind) => vec![(
-                Duration::ZERO,
-                ApplicationOutput::ToTransport(ApplicationToTransport::Unbind(bind)),
-            )],
-            None => vec![],
-        }
+    fn on_stop(&mut self, _ctx: &mut AppCtx) -> Vec<Output> {
+        self.server.stop()
     }
 
-    fn on_callback(
-        &mut self,
-        _ctx: &mut AppCtx,
-        _callback_id: CallbackId,
-    ) -> Vec<(Duration, ApplicationOutput)> {
+    fn on_callback(&mut self, _ctx: &mut AppCtx, _callback: CallbackId) -> Vec<Output> {
         vec![]
     }
 
-    fn on_bound(
-        &mut self,
-        _ctx: &mut AppCtx,
-        bind: BindHandle<Bound>,
-        local: Endpoint,
-    ) -> Vec<(Duration, ApplicationOutput)> {
-        self.bind = Some(bind);
-        // UDP has no listen; datagrams arrive via `on_receive_from`
-        match TransportLayerProtocol::from(local) {
-            TransportLayerProtocol::Tcp => vec![(
-                Duration::ZERO,
-                ApplicationOutput::ToTransport(ApplicationToTransport::Listen(bind)),
-            )],
-            TransportLayerProtocol::Udp => vec![],
-        }
+    fn on_bound(&mut self, _ctx: &mut AppCtx, bind: BindId, _local: Endpoint) -> Vec<Output> {
+        self.server.on_bound(bind)
     }
 
-    fn on_connected(
-        &mut self,
-        _ctx: &mut AppCtx,
-        _bind: BindHandle<Bound>,
-        _conn: ConnectionHandle<Connected>,
-        _remote: Endpoint,
-    ) -> Vec<(Duration, ApplicationOutput)> {
+    fn on_connected(&mut self, _ctx: &mut AppCtx, _conn: ConnectionId) -> Vec<Output> {
         vec![]
     }
 
-    fn on_accepted(
-        &mut self,
-        _ctx: &mut AppCtx,
-        _bind: BindHandle<Bound>,
-        _conn: ConnectionHandle<Connected>,
-        _remote: Endpoint,
-    ) -> Vec<(Duration, ApplicationOutput)> {
+    fn on_accepted(&mut self, _ctx: &mut AppCtx, _conn: ConnectionId) -> Vec<Output> {
         vec![]
     }
 
-    fn on_disconnected(
-        &mut self,
-        _ctx: &mut AppCtx,
-        _conn: ConnectionHandle<Disconnected>,
-    ) -> Vec<(Duration, ApplicationOutput)> {
+    fn on_disconnected(&mut self, _ctx: &mut AppCtx, _conn: ConnectionId) -> Vec<Output> {
         vec![]
     }
 
     fn on_sendable(
         &mut self,
         _ctx: &mut AppCtx,
-        _conn: ConnectionHandle<Connected>,
+        _conn: ConnectionId,
         _buf: &mut [u8],
     ) -> (Duration, Size) {
         (Duration::ZERO, Size::ZERO)
     }
 
-    fn on_receive(
-        &mut self,
-        _ctx: &mut AppCtx,
-        _conn: ConnectionHandle<Connected>,
-        data: Vec<u8>,
-    ) -> Vec<(Duration, ApplicationOutput)> {
-        self.received += Size::from_bytes(data.len() as u32);
+    fn on_receive(&mut self, _ctx: &mut AppCtx, _conn: ConnectionId, data: Vec<u8>) -> Vec<Output> {
+        self.received += Size::from_bits(data.len() as u64 * 8);
         vec![]
     }
 
     fn on_receive_from(
         &mut self,
         _ctx: &mut AppCtx,
-        _bind: BindHandle<Bound>,
+        _bind: BindId,
         _from: Endpoint,
-        data: Vec<u8>,
-    ) -> Vec<(Duration, ApplicationOutput)> {
-        self.received += Size::from_bytes(data.len() as u32);
+        _data: Vec<u8>,
+    ) -> Vec<Output> {
         vec![]
     }
 
-    fn on_error(
-        &mut self,
-        _ctx: &mut AppCtx,
-        _err: ApplicationErr,
-    ) -> Vec<(Duration, ApplicationOutput)> {
+    fn on_error(&mut self, _ctx: &mut AppCtx, err: ApplicationErr) -> Vec<Output> {
+        self.server.on_error(err);
         vec![]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_util::{Harness, Out, UDP, now, outs};
+
+    #[test]
+    fn counts_the_bytes_of_every_connection() {
+        let mut h = Harness::new();
+        let mut app = SinkApplication::new(UDP);
+        let started = app.on_start(&mut h.ctx());
+        let bind = h.bind(&started);
+        let outputs = app.on_bound(&mut h.ctx(), bind, UDP);
+        assert_eq!(outs(&outputs), [now(Out::Listen(bind))]);
+        for bytes in [10, 0, 7] {
+            let conn = h.connection(bind, UDP);
+            assert!(app.on_accepted(&mut h.ctx(), conn).is_empty());
+            assert!(
+                app.on_receive(&mut h.ctx(), conn, vec![1; bytes])
+                    .is_empty()
+            );
+        }
+        assert_eq!(app.received, Size::from_bytes(17));
     }
 }

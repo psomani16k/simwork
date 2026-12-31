@@ -3,6 +3,8 @@
 What `ApplicationLayer` does with each event, what an `ApplicationImpl` can return, and what is checked on
 the way out.
 
+The apps that come with simwork are in [Applications](applications/README.md).
+
 Describes the working tree on 2026-12-30. Outcomes marked "run" were checked in a scratch copy, the rest is
 traced from the source.
 

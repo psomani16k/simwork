@@ -1,138 +1,87 @@
+//! Sends a short fixed message at once and then after every `delay`. Works on TCP and UDP.
+
 use simwork_core::{
-    application::{
-        events::{ApplicationOutput, ApplicationToSelf, ApplicationErr},
-        handles::{Connected, ConnectionHandle, Disconnected},
-        interface::ApplicationImpl,
-    },
-    context::application::AppCtx,
-    transport::{
-        events::ApplicationToTransport,
-        handles::{BindHandle, Bound},
-    },
+    application::{events::ApplicationErr, interface::ApplicationImpl},
+    context::{application::AppCtx, bind::BindId, callback::CallbackId, connection::ConnectionId},
+    transport::events::ApplicationToTransport,
 };
-use simwork_util::{address::Endpoint, duration::Duration, id::CallbackId, size::Size};
+use simwork_util::{address::Endpoint, duration::Duration, size::Size};
+
+use crate::common::{Client, Output, Timer, to_transport};
+
+const MESSAGE: &[u8] = b"Hello! Are you alive?";
 
 pub struct HeartBeatSendApplication {
-    bind: Option<BindHandle<Bound>>,
-    conn: Option<ConnectionHandle<Connected>>,
-    destination: Endpoint,
+    client: Client,
+    timer: Timer,
     delay: Duration,
-    next_callback: Option<CallbackId>,
+}
+
+impl HeartBeatSendApplication {
+    /// Panics if `delay` is zero
+    pub fn new(remote: Endpoint, delay: Duration) -> Self {
+        assert!(!delay.is_zero(), "delay must not be zero");
+        Self {
+            client: Client::new(remote),
+            timer: Timer::default(),
+            delay,
+        }
+    }
+
+    fn beat(&mut self, ctx: &mut AppCtx) -> Vec<Output> {
+        let Some(conn) = self.client.conn() else {
+            return vec![];
+        };
+        vec![
+            to_transport(ApplicationToTransport::Send(conn, MESSAGE.to_vec())),
+            self.timer.start(ctx, self.delay),
+        ]
+    }
 }
 
 impl ApplicationImpl for HeartBeatSendApplication {
-    fn on_start(&mut self, ctx: &mut AppCtx) -> Vec<(Duration, ApplicationOutput)> {
-        let handle = ctx.next_id();
-        vec![(
-            Duration::ZERO,
-            ApplicationOutput::ToTransport(ApplicationToTransport::Bind(
-                handle,
-                Endpoint::unspecified_tcp_v4(),
-            )),
-        )]
+    fn on_start(&mut self, ctx: &mut AppCtx) -> Vec<Output> {
+        self.client.start(ctx)
     }
 
-    fn on_stop(&mut self, _ctx: &mut AppCtx) -> Vec<(Duration, ApplicationOutput)> {
-        if let Some(handle) = self.conn {
-            return vec![(
-                Duration::ZERO,
-                ApplicationOutput::ToTransport(ApplicationToTransport::Disconnect(handle)),
-            )];
+    fn on_stop(&mut self, ctx: &mut AppCtx) -> Vec<Output> {
+        self.timer.cancel(ctx);
+        self.client.stop()
+    }
+
+    fn on_callback(&mut self, ctx: &mut AppCtx, callback: CallbackId) -> Vec<Output> {
+        if !self.timer.fired(callback) {
+            return vec![];
         }
-        if let Some(handle) = self.bind {
-            return vec![(
-                Duration::ZERO,
-                ApplicationOutput::ToTransport(ApplicationToTransport::Unbind(handle)),
-            )];
+        self.beat(ctx)
+    }
+
+    fn on_bound(&mut self, ctx: &mut AppCtx, bind: BindId, _local: Endpoint) -> Vec<Output> {
+        self.client.on_bound(ctx, bind)
+    }
+
+    fn on_connected(&mut self, ctx: &mut AppCtx, conn: ConnectionId) -> Vec<Output> {
+        if !self.client.is_current(conn) {
+            return vec![];
         }
+        self.beat(ctx)
+    }
+
+    fn on_accepted(&mut self, _ctx: &mut AppCtx, _conn: ConnectionId) -> Vec<Output> {
         vec![]
     }
 
-    fn on_callback(
-        &mut self,
-        ctx: &mut AppCtx,
-        callback_id: CallbackId,
-    ) -> Vec<(Duration, ApplicationOutput)> {
-        if let Some(expected) = self.next_callback
-            && expected == callback_id
-            && self.conn.is_some()
-        {
-            let data = String::from("Hello! Are you alive?").into_bytes();
-            let new_callback = ctx.next_id();
-            self.next_callback = Some(new_callback);
-            return vec![
-                (
-                    Duration::ZERO,
-                    ApplicationOutput::ToTransport(ApplicationToTransport::Send(
-                        self.conn.unwrap(),
-                        data,
-                    )),
-                ),
-                (
-                    self.delay,
-                    ApplicationOutput::ToSelf(ApplicationToSelf::Callback(new_callback)),
-                ),
-            ];
+    fn on_disconnected(&mut self, ctx: &mut AppCtx, conn: ConnectionId) -> Vec<Output> {
+        if self.client.is_current(conn) {
+            self.timer.cancel(ctx);
         }
-        vec![]
-    }
-
-    fn on_bound(
-        &mut self,
-        ctx: &mut AppCtx,
-        bind: BindHandle<Bound>,
-        _local: Endpoint,
-    ) -> Vec<(Duration, ApplicationOutput)> {
-        self.bind = Some(bind);
-        todo!()
-    }
-
-    fn on_connected(
-        &mut self,
-        ctx: &mut AppCtx,
-        bind: BindHandle<Bound>,
-        conn: ConnectionHandle<Connected>,
-        remote: Endpoint,
-    ) -> Vec<(Duration, ApplicationOutput)> {
-        if remote == self.destination {
-            self.conn = Some(conn);
-            let callback = ctx.next_id();
-            self.next_callback = Some(callback);
-            return vec![(
-                Duration::ZERO,
-                ApplicationOutput::ToSelf(ApplicationToSelf::Callback(callback)),
-            )];
-        }
-        todo!("maybe let the user know that something went wrong here!");
-        return vec![];
-    }
-
-    fn on_accepted(
-        &mut self,
-        ctx: &mut AppCtx,
-        bind: BindHandle<Bound>,
-        conn: ConnectionHandle<Connected>,
-        remote: Endpoint,
-    ) -> Vec<(Duration, ApplicationOutput)> {
-        vec![]
-    }
-
-    fn on_disconnected(
-        &mut self,
-        ctx: &mut AppCtx,
-        conn: ConnectionHandle<Disconnected>,
-    ) -> Vec<(Duration, ApplicationOutput)> {
-        // only forget our conn, not some other one's teardown
-        if self.conn.is_some_and(|c| c.id() == conn.id()) {
-            self.conn = None;
-        }
-        vec![]
+        self.client.on_disconnected(conn)
     }
 
     fn on_sendable(
         &mut self,
         _ctx: &mut AppCtx,
-        _conn: ConnectionHandle<Connected>,
+        _conn: ConnectionId,
         _buf: &mut [u8],
     ) -> (Duration, Size) {
         (Duration::ZERO, Size::ZERO)
@@ -141,27 +90,71 @@ impl ApplicationImpl for HeartBeatSendApplication {
     fn on_receive(
         &mut self,
         _ctx: &mut AppCtx,
-        _conn: ConnectionHandle<Connected>,
+        _conn: ConnectionId,
         _data: Vec<u8>,
-    ) -> Vec<(Duration, ApplicationOutput)> {
+    ) -> Vec<Output> {
         vec![]
     }
 
     fn on_receive_from(
         &mut self,
         _ctx: &mut AppCtx,
-        _bind: BindHandle<Bound>,
+        _bind: BindId,
         _from: Endpoint,
         _data: Vec<u8>,
-    ) -> Vec<(Duration, ApplicationOutput)> {
+    ) -> Vec<Output> {
         vec![]
     }
 
-    fn on_error(
-        &mut self,
-        ctx: &mut AppCtx,
-        err: ApplicationErr,
-    ) -> Vec<(Duration, ApplicationOutput)> {
-        todo!()
+    fn on_error(&mut self, _ctx: &mut AppCtx, err: ApplicationErr) -> Vec<Output> {
+        self.client.on_error(err);
+        vec![]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_util::{Harness, Out, UDP, callback, now, outs, sent};
+
+    #[test]
+    fn beats_at_once_and_after_every_delay() {
+        let mut h = Harness::new();
+        let mut app = HeartBeatSendApplication::new(UDP, Duration::sec(1));
+        let (_, conn) = h.connect(&mut app.client, UDP);
+        let mut outputs = app.on_connected(&mut h.ctx(), conn);
+        for _ in 0..3 {
+            let (delay, timer) = callback(&outputs);
+            assert_eq!(delay, Duration::sec(1));
+            assert_eq!(outs(&outputs)[0], now(Out::Send(conn, MESSAGE.len())));
+            assert_eq!(sent(&outputs), MESSAGE);
+            outputs = app.on_callback(&mut h.ctx(), timer);
+        }
+    }
+
+    #[test]
+    fn stops_beating_when_disconnected() {
+        let mut h = Harness::new();
+        let mut app = HeartBeatSendApplication::new(UDP, Duration::sec(1));
+        let (bind, conn) = h.connect(&mut app.client, UDP);
+        let (_, timer) = callback(&app.on_connected(&mut h.ctx(), conn));
+        let outputs = app.on_disconnected(&mut h.ctx(), conn);
+        assert_eq!(outs(&outputs), [now(Out::Unbind(bind))]);
+        assert!(app.on_callback(&mut h.ctx(), timer).is_empty());
+    }
+
+    #[test]
+    fn connecting_after_stop_sends_nothing() {
+        let mut h = Harness::new();
+        let mut app = HeartBeatSendApplication::new(UDP, Duration::sec(1));
+        let (_, conn) = h.connect(&mut app.client, UDP);
+        app.on_stop(&mut h.ctx());
+        assert!(app.on_connected(&mut h.ctx(), conn).is_empty());
+    }
+
+    #[test]
+    #[should_panic(expected = "delay must not be zero")]
+    fn zero_delay_panics() {
+        HeartBeatSendApplication::new(UDP, Duration::ZERO);
     }
 }
