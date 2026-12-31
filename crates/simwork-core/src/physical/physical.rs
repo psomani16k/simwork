@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 
 use crate::{
-    context::{physical::ChanCtx, sim::SimCtx},
+    context::{physical::PhyCtx, sim::SimCtx},
     event::{Event, EventType},
     link::{events::LinkEvent, id::LinkLayerId},
     physical::{
-        events::{ChannelOutput, ChannelToSelf, LinkToPhysical, PhysicalEvent},
+        events::{LinkToPhysical, PhysicalEvent, PhysicalLayerOutput, PhysicalToSelf},
         id::PhysicalLayerId,
         interface::PhysicalLayerImpl,
     },
@@ -25,35 +25,26 @@ impl PhysicalLayer {
     }
 
     pub fn handle_event(&mut self, ctx: &mut SimCtx, event: PhysicalEvent) -> Vec<Event> {
-        let event_data = match event {
+        let output_events = match event {
             PhysicalEvent::FromSelf(from_self) => self.handle_event_from_self(ctx, from_self),
             PhysicalEvent::FromDevice(source, from_device) => {
                 self.handle_event_from_device(ctx, source, from_device)
             }
         };
 
-        event_data
-            .into_iter()
-            .filter_map(|(delay, data)| {
-                let event = match data {
-                    ChannelOutput::ToSelf(channel_to_self) => {
-                        EventType::ToPhysical(self.id, PhysicalEvent::FromSelf(channel_to_self))
-                    }
-                    ChannelOutput::ToDevice(mac, channel_to_device) => {
-                        let device_id = *self.devices.get(&mac)?;
-                        EventType::ToLink(device_id, LinkEvent::FromPhysical(channel_to_device))
-                    }
-                };
-                Some(Event::new(ctx.next_id(), ctx.now() + delay, event))
-            })
-            .collect()
+        let mut events = Vec::with_capacity(output_events.len());
+        for (delay, data) in output_events {
+            let transformed = self.sim_event(ctx, delay, data);
+            events.push(transformed);
+        }
+        events
     }
 
     fn handle_event_from_self(
         &mut self,
         ctx: &mut SimCtx,
-        event: ChannelToSelf,
-    ) -> Vec<(Duration, ChannelOutput)> {
+        event: PhysicalToSelf,
+    ) -> Vec<(Duration, PhysicalLayerOutput)> {
         match event {}
     }
 
@@ -62,13 +53,17 @@ impl PhysicalLayer {
         ctx: &mut SimCtx,
         source: MacAddress,
         event: LinkToPhysical,
-    ) -> Vec<(Duration, ChannelOutput)> {
-        let mut chan_ctx: ChanCtx = ctx.view(self.id);
+    ) -> Vec<(Duration, PhysicalLayerOutput)> {
+        let mut chan_ctx: PhyCtx = ctx.view(self.id);
         match event {
             LinkToPhysical::Send(packet) => {
                 self.layer_impl
                     .on_packet_from_device(&mut chan_ctx, source, packet)
             }
         }
+    }
+
+    fn sim_event(&self, ctx: &mut SimCtx, delay: Duration, event: PhysicalLayerOutput) -> Event {
+        todo!()
     }
 }

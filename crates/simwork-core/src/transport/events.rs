@@ -42,7 +42,7 @@ pub enum NetworkToTransport {
 }
 
 /// Everything a socket can produce, grouped by who receives it.
-pub enum TransportOutput {
+pub enum TransportLayerOutput {
     ToSelf(TransportToSelf),
     ToApplication(TransportToApplication),
     ToNetwork(TransportToNetwork),

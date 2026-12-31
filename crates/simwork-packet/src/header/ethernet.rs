@@ -31,6 +31,7 @@ use crate::{
 };
 use simwork_util::{
     address::MacAddress,
+    protocols::NetworkLayerProtocol,
     size::{Size, SizeOf},
 };
 
@@ -139,8 +140,6 @@ impl Wrap<EthernetHeader> for Packet {
 // are 0xFFFFFFFF. Covers dest MAC through end of payload; the low byte of the
 // result goes on the wire first, hence to_le_bytes() at the call site.
 pub fn crc32(packet: &Packet) -> u32 {
-    let padding = 64u64.saturating_sub(packet.size().as_bytes());
-    if packet.size().as_bytes() < 64 {}
     let mut crc: u32 = 0xFFFF_FFFF;
     for byte in packet.bytes() {
         crc ^= byte as u32;
@@ -185,6 +184,16 @@ impl From<[u8; 2]> for EtherType {
     }
 }
 
+impl From<NetworkLayerProtocol> for EtherType {
+    fn from(value: NetworkLayerProtocol) -> Self {
+        match value {
+            NetworkLayerProtocol::Ipv4 => EtherType::Ipv4,
+            NetworkLayerProtocol::Ipv6 => EtherType::Ipv6,
+            NetworkLayerProtocol::Arp => EtherType::Arp,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -222,6 +231,13 @@ mod tests {
         ] {
             assert_eq!(Into::<[u8; 2]>::into(ty), raw);
             assert_eq!(EtherType::from(raw), ty);
+        }
+        for (protocol, ty) in [
+            (NetworkLayerProtocol::Ipv4, EtherType::Ipv4),
+            (NetworkLayerProtocol::Ipv6, EtherType::Ipv6),
+            (NetworkLayerProtocol::Arp, EtherType::Arp),
+        ] {
+            assert_eq!(EtherType::from(protocol), ty);
         }
     }
 

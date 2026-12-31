@@ -1,8 +1,8 @@
 use crate::{
     application::{
         events::{
-            ApplicationErr, ApplicationEvent, ApplicationOutput, ApplicationToSelf,
-            SimToApplication, TransportToApplication,
+            ApplicationErr, ApplicationEvent, ApplicationOutput, ApplicationToSelf, BindErr,
+            ConnectionErr, SimToApplication, TransportToApplication,
         },
         id::ApplicationLayerId,
         interface::ApplicationImpl,
@@ -145,7 +145,7 @@ impl ApplicationLayer {
                             EventType::ToApplication(
                                 self.id,
                                 ApplicationEvent::FromSelf(ApplicationToSelf::Error(
-                                    ApplicationErr::NotSupported(id),
+                                    ApplicationErr::Bind(id, BindErr::NotSupported),
                                 )),
                             ),
                         )
@@ -173,7 +173,7 @@ impl ApplicationLayer {
                         EventType::ToApplication(
                             self.id,
                             ApplicationEvent::FromSelf(ApplicationToSelf::Error(
-                                ApplicationErr::BadBind(bind),
+                                ApplicationErr::Bind(bind, BindErr::BadBind),
                             )),
                         ),
                     )
@@ -205,7 +205,10 @@ impl ApplicationLayer {
                         EventType::ToApplication(
                             self.id,
                             ApplicationEvent::FromSelf(ApplicationToSelf::Error(
-                                ApplicationErr::BadConnection(conn),
+                                ApplicationErr::Connection(
+                                    conn,
+                                    ConnectionErr::BadConnection,
+                                ),
                             )),
                         ),
                     )
@@ -237,7 +240,10 @@ impl ApplicationLayer {
                         EventType::ToApplication(
                             self.id,
                             ApplicationEvent::FromSelf(ApplicationToSelf::Error(
-                                ApplicationErr::BadConnection(conn),
+                                ApplicationErr::Connection(
+                                    conn,
+                                    ConnectionErr::BadConnection,
+                                ),
                             )),
                         ),
                     )
@@ -264,7 +270,10 @@ impl ApplicationLayer {
                         EventType::ToApplication(
                             self.id,
                             ApplicationEvent::FromSelf(ApplicationToSelf::Error(
-                                ApplicationErr::BadConnection(conn),
+                                ApplicationErr::Connection(
+                                    conn,
+                                    ConnectionErr::BadConnection,
+                                ),
                             )),
                         ),
                     )
@@ -291,7 +300,7 @@ impl ApplicationLayer {
                         EventType::ToApplication(
                             self.id,
                             ApplicationEvent::FromSelf(ApplicationToSelf::Error(
-                                ApplicationErr::BadBind(bind),
+                                ApplicationErr::Bind(bind, BindErr::BadBind),
                             )),
                         ),
                     )

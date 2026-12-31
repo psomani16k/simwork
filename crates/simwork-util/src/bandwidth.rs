@@ -264,8 +264,12 @@ impl Bandwidth {
     /// Scales by an arbitrary factor, rounding down. Useful for derating a link
     /// (e.g. `bw.scale(0.9)` for protocol overhead). Loses precision above what
     /// an `f64` can hold exactly, so prefer [`Bandwidth::checked_mul`] and
-    /// [`Div`] for exact ratios.
+    /// [`Div`] for exact ratios. Panics if `factor` is negative, NaN or infinite.
     pub fn scale(self, factor: f64) -> Bandwidth {
+        assert!(
+            factor.is_finite() && factor >= 0.0,
+            "cannot scale by {factor}"
+        );
         Bandwidth((self.0 as f64 * factor) as u64)
     }
 }
@@ -854,5 +858,15 @@ mod tests {
             Bandwidth::from_tera_bits_per_sec(2).to_string(),
             "2.000Tbps"
         );
+    }
+
+    #[test]
+    fn scale_panics_on_a_senseless_factor() {
+        for factor in [-1.0, f64::NAN, f64::INFINITY] {
+            assert!(
+                std::panic::catch_unwind(|| Bandwidth::from_bytes_per_sec(1).scale(factor))
+                    .is_err()
+            );
+        }
     }
 }

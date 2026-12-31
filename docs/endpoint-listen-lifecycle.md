@@ -3,13 +3,13 @@
 How an application listens on a bound endpoint: what happens on each branch, and what state changes.
 Binding comes first, see [Bind lifecycle](endpoint-bind-lifecycle.md).
 
-Describes the working tree on 2026-12-30. `simwork-core` compiles. This is traced from the source,
-not from a run.
+Describes the working tree on 2026-12-30. The outcomes marked "run" were checked by running them in a
+scratch copy with test impls. The rest is traced from the source.
 
 | Mark | Meaning |
-|---|---|
-| ✅ | written |
-| 💥 | reachable code that panics (`todo!`) |
+| ---- | ------- |
+| ✅   | works   |
+| 💥   | panics  |
 
 All paths are under `crates/simwork-core/src/`.
 
@@ -24,17 +24,17 @@ sequenceDiagram
     participant TI as TransportLayerImpl
 
     App->>AL: ToTransport(Listen(id))
-    AL->>Ctx: transport_for_bind(id)
-    alt no transport (unknown, Created or Failed)
-        AL->>AL: ToApplication(app, FromSelf(Error(BadHandle(id))))
-        AL->>App: on_error(BadHandle(id))
-    else Bound
-        AL->>TL: ToTransport(trans, FromApplication(app, Listen(id)))
-        TL->>TI: listen(view, id)
+    AL->>Ctx: transport_for_bind(id), is_bound(id)
+    alt not bound
+        AL->>AL: FromSelf(Error(BadBind(id)))
+        AL->>App: on_error(BadBind(id))
+    else bound
+        AL->>TL: FromApplication(app, Listen(id))
+        TL->>TI: listen(ctx, id)
         alt Ok
             Note over TL,TI: no reply
         else Err(err)
-            TL->>AL: ToApplication(app, FromTransport(Error(err)))
+            TL->>AL: FromTransport(Error(err))
             AL->>App: on_error(err)
         end
     end
@@ -44,73 +44,61 @@ Success is silent, like Linux `listen()`. The app hears nothing unless it fails.
 
 ## State
 
-The shared layer records nothing: a listening bind stays `BindState::Bound`. Whether a socket is
-listening is known only to the `TransportLayerImpl`.
+The shared state records nothing: a listening bind stays `BindState::Bound`. Only the
+`TransportLayerImpl` knows whether a bind is listening.
 
 So the impl decides:
 
 - what a second `Listen` on the same bind does (Linux allows it)
-- whether to reject `Connect` on a listening bind, once `Connect` is written
+- whether to reject `Connect` on a listening bind
+
+UDP supports `Listen` too. It uses the same `Listen`, `Accepted`, `Send` flow as TCP, so applications
+don't depend on the transport protocol.
 
 ## Call tree
 
-### 1. The app asks to listen ✅
-
 ```
-ApplicationImpl callback, usually on_bound
-└─ returns [(delay, ToTransport(Listen(id)))]
+1. ApplicationImpl callback, usually on_bound
+   └─ returns [(delay, ToTransport(Listen(id)))]
+
+2. ApplicationLayer::sim_event, arm Listen             application/application.rs
+   └─ transport_for_bind(id), only if is_bound(id)     context/sim.rs
+      ├─ Some(trans) -> ToTransport(trans, ..)
+      └─ None        -> FromSelf(Error(BadBind(id))) -> ApplicationImpl::on_error
+
+3. TransportLayer, arm Listen                          transport/transport.rs
+   ├─ assert is_bound(id)
+   └─ TransportLayerImpl::listen(ctx, id)              transport/interface.rs
+      ├─ Ok(())   -> nothing
+      └─ Err(err) -> ToApplication(Error(err))
+
+4. TransportLayer::sim_event, arm Error
+   └─ app_from_application_err(err)                    finds the app by the BindId in the error
+      └─ ApplicationImpl::on_error
 ```
 
-### 2. The application layer finds the transport ✅
-
-```
-ApplicationLayer::sim_event, arm Listen              application/application.rs:148
-├─ ts = now + delay
-└─ SimCtx::transport_for_bind(id)                    context/sim.rs
-   ├─ Some(trans) -> ToTransport(trans, FromApplication(self.id, Listen(id)))
-   └─ None        -> ToApplication(self.id, FromSelf(Error(BadHandle(id))))
-                     └─ handle_event_from_application   application/application.rs:68
-                        └─ ApplicationImpl::on_error
-```
-
-The check runs when the app returns the output, not when the event is delivered. So `Bind` and
-`Listen` returned from the same callback get `BadHandle`, even if `Listen` has a longer delay. Send
+The check in step 2 runs when the app returns the output, not when the event is delivered. So `Bind`
+and `Listen` returned from the same callback get `BadBind`, even if `Listen` has a longer delay. Send
 `Listen` from `on_bound`.
 
-### 3. The transport listens ✅
+## Outcomes
 
-```
-TransportLayer::handle_event_from_application, arm Listen    transport/transport.rs:84
-└─ TransportLayerImpl::listen(view, id)                      transport/interface.rs
-   ├─ Ok(())   -> no outputs
-   └─ Err(err) -> [(0, ToApplication(Error(err)))]
-```
+| Condition                                  | Result                                | Status            |
+| ------------------------------------------ | ------------------------------------- | ----------------- |
+| bound, impl accepts                        | impl starts listening, no reply       | ✅ run            |
+| `Bind` and `Listen` from one callback      | `on_error(BadBind)`, then `on_bound`  | ✅ run            |
+| id is unknown, `Failed` or `Unbound`       | `on_error(BadBind)`                   | ✅                |
+| impl returns a `BindErr`                   | `on_error(err)`, the bind stays bound | ✅ run            |
+| `Listen` again on a listening bind         | up to the impl                        | ✅                |
+| `Unbind`, then `Listen`, from one callback | misuse                                | 💥 by design, run |
 
-The impl finds the socket by the `BindId` it was given in `bind`.
+## Incoming connections
 
-### 4. An error goes back ✅
+The impl calls `TranCtx::new_connection(bind, remote)` and returns `Accepted(conn)`. The wrapper marks
+the connection as connected, and the app gets `on_accepted(conn)`. See
+[Connection lifecycle](connection-lifecycle.md) for the rest.
 
-```
-TransportLayer::sim_event, arm Error                 transport/transport.rs:142
-└─ app_from_application_err(err)                     transport/transport.rs:160
-   └─ application_for_bind(id)
-ApplicationLayer::handle_event_from_socket           application/application.rs:104
-└─ ApplicationImpl::on_error
-```
+Two parts are missing, both waiting for the [network layer](network-layer.md):
 
-The error must carry the `BindId`, which is how the app is found.
-
-## All branches
-
-| # | Condition | Result | Status |
-|---|---|---|---|
-| 1 | bound, impl accepts | impl starts listening, no reply | ✅ |
-| 2 | id is unknown, `Created` or `Failed` | `on_error(BadHandle)` | ✅ |
-| 3 | impl returns `BadHandle`, `InvalidArgument` or `NotSupported` (such as for UDP) | `on_error(err)` | ✅ |
-| 4 | impl returns a variant `app_from_application_err` does not route | panic | 💥 |
-| 5 | `Listen` again on a listening bind | up to the impl | ✅ |
-
-## Not covered
-
-Incoming connections. `Accepted` is not wired: both layers have `todo!()` for it, and the variant
-carries no connection handle although `ApplicationImpl::on_accepted` expects one.
+- `new_connection` panics on `local: todo!()`.
+- `TransportLayer::handle_event_from_node` is `todo!()`, so no packet reaches the impl.

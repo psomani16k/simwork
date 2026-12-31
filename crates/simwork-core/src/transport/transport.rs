@@ -8,7 +8,7 @@ use crate::{
     network::id::NetworkLayerId,
     transport::{
         events::{
-            ApplicationToTransport, NetworkToTransport, TransportLayerEvent, TransportOutput,
+            ApplicationToTransport, NetworkToTransport, TransportLayerEvent, TransportLayerOutput,
             TransportToSelf,
         },
         id::TransportLayerId,
@@ -51,7 +51,7 @@ impl TransportLayer {
         &mut self,
         ctx: &mut SimCtx,
         event: ApplicationToTransport,
-    ) -> Vec<(Duration, TransportOutput)> {
+    ) -> Vec<(Duration, TransportLayerOutput)> {
         match event {
             ApplicationToTransport::Bind(id) => {
                 let requested_ep = ctx
@@ -65,14 +65,16 @@ impl TransportLayer {
                         ctx.set_bind_bound(id, self.id, ep);
                         vec![(
                             Duration::ZERO,
-                            TransportOutput::ToApplication(TransportToApplication::Bound(id, ep)),
+                            TransportLayerOutput::ToApplication(TransportToApplication::Bound(id, ep)),
                         )]
                     }
                     Err(err) => {
                         ctx.set_bind_failed(id);
                         vec![(
                             Duration::ZERO,
-                            TransportOutput::ToApplication(TransportToApplication::Error(err)),
+                            TransportLayerOutput::ToApplication(TransportToApplication::Error(
+                                ApplicationErr::Bind(id, err),
+                            )),
                         )]
                     }
                 }
@@ -85,11 +87,18 @@ impl TransportLayer {
                     }
                     Err(e) => vec![(
                         Duration::ZERO,
-                        TransportOutput::ToApplication(TransportToApplication::Error(e)),
+                        TransportLayerOutput::ToApplication(TransportToApplication::Error(
+                            ApplicationErr::Bind(bind, e),
+                        )),
                     )],
                 }
             }
             ApplicationToTransport::Connect(conn) => {
+                let bind = ctx.connections.get(&conn).map(|md| md.bind);
+                assert!(
+                    bind.is_some_and(|bind| ctx.is_bound(bind)),
+                    "Connect on a bind that is not bound"
+                );
                 self.socket_impl.connect(&mut ctx.view(self.id), conn)
             }
             ApplicationToTransport::Send(conn, data) => {
@@ -112,7 +121,7 @@ impl TransportLayer {
         _ctx: &mut SimCtx,
         _node: NetworkLayerId,
         event: NetworkToTransport,
-    ) -> Vec<(Duration, TransportOutput)> {
+    ) -> Vec<(Duration, TransportLayerOutput)> {
         match event {
             NetworkToTransport::Data(_, _, _) => todo!(),
         }
@@ -122,7 +131,7 @@ impl TransportLayer {
         &mut self,
         ctx: &mut SimCtx,
         event: TransportToSelf,
-    ) -> Vec<(Duration, TransportOutput)> {
+    ) -> Vec<(Duration, TransportLayerOutput)> {
         match event {
             TransportToSelf::Callback(id) => {
                 ctx.forget_callback(id);
@@ -131,25 +140,25 @@ impl TransportLayer {
         }
     }
 
-    fn sim_event(&self, ctx: &mut SimCtx, delay: Duration, event: TransportOutput) -> Event {
+    fn sim_event(&self, ctx: &mut SimCtx, delay: Duration, event: TransportLayerOutput) -> Event {
         let event_id = ctx.next_id();
         let ts = ctx.now() + delay;
         let event_type = match event {
-            TransportOutput::ToApplication(TransportToApplication::Bound(id, ep)) => {
+            TransportLayerOutput::ToApplication(TransportToApplication::Bound(id, ep)) => {
                 let app = ctx.application_for_bind(id).expect("No BindMetadata was found for the above BindId, this should not happen as ApplicationLayerId is taken during bind creation");
                 EventType::ToApplication(
                     app,
                     ApplicationEvent::FromTransport(TransportToApplication::Bound(id, ep)),
                 )
             }
-            TransportOutput::ToApplication(TransportToApplication::Error(e)) => {
+            TransportLayerOutput::ToApplication(TransportToApplication::Error(e)) => {
                 let app = self.app_from_application_err(ctx, &e);
                 EventType::ToApplication(
                     app,
                     ApplicationEvent::FromTransport(TransportToApplication::Error(e)),
                 )
             }
-            TransportOutput::ToApplication(TransportToApplication::Accepted(conn)) => {
+            TransportLayerOutput::ToApplication(TransportToApplication::Accepted(conn)) => {
                 ctx.set_conn_connected(conn);
                 let app = ctx.application_for_conn(conn).expect("A newly created ConnectionId should have a corresponding application associated with it");
                 EventType::ToApplication(
@@ -157,7 +166,7 @@ impl TransportLayer {
                     ApplicationEvent::FromTransport(TransportToApplication::Accepted(conn)),
                 )
             }
-            TransportOutput::ToApplication(TransportToApplication::Connected(conn)) => {
+            TransportLayerOutput::ToApplication(TransportToApplication::Connected(conn)) => {
                 ctx.set_conn_connected(conn);
                 let app = ctx.application_for_conn(conn).expect("A newly created ConnectionId should have a corresponding application associated with it");
                 EventType::ToApplication(
@@ -165,21 +174,21 @@ impl TransportLayer {
                     ApplicationEvent::FromTransport(TransportToApplication::Connected(conn)),
                 )
             }
-            TransportOutput::ToApplication(TransportToApplication::Received(conn, data)) => {
+            TransportLayerOutput::ToApplication(TransportToApplication::Received(conn, data)) => {
                 let app = ctx.application_for_conn(conn).expect("A newly created ConnectionId should have a corresponding application associated with it");
                 EventType::ToApplication(
                     app,
                     ApplicationEvent::FromTransport(TransportToApplication::Received(conn, data)),
                 )
             }
-            TransportOutput::ToApplication(TransportToApplication::Writable(conn, size)) => {
+            TransportLayerOutput::ToApplication(TransportToApplication::Writable(conn, size)) => {
                 let app = ctx.application_for_conn(conn).expect("A newly created ConnectionId should have a corresponding application associated with it");
                 EventType::ToApplication(
                     app,
                     ApplicationEvent::FromTransport(TransportToApplication::Writable(conn, size)),
                 )
             }
-            TransportOutput::ToApplication(TransportToApplication::Disconnected(conn)) => {
+            TransportLayerOutput::ToApplication(TransportToApplication::Disconnected(conn)) => {
                 ctx.set_conn_disconnected(conn);
                 let app = ctx.application_for_conn(conn).expect(
                     "ApplicationLayerId should exist for disconnected call on a ConnectionId",
@@ -189,46 +198,26 @@ impl TransportLayer {
                     ApplicationEvent::FromTransport(TransportToApplication::Disconnected(conn)),
                 )
             }
-            TransportOutput::ToSelf(TransportToSelf::Callback(id)) => {
+            TransportLayerOutput::ToSelf(TransportToSelf::Callback(id)) => {
                 ctx.register_callback(id, event_id);
                 EventType::ToTransport(
                     self.id,
                     TransportLayerEvent::FromSelf(TransportToSelf::Callback(id)),
                 )
             }
-            TransportOutput::ToNetwork(transport_to_network) => todo!(),
+            TransportLayerOutput::ToNetwork(transport_to_network) => todo!(),
         };
         Event::new(event_id, ts, event_type)
     }
 
     fn app_from_application_err(&self, ctx: &SimCtx, err: &ApplicationErr) -> ApplicationLayerId {
         match err {
-            ApplicationErr::BadBind(id)
-            | ApplicationErr::NoPortAvailable(id)
-            | ApplicationErr::InvalidArgument(id)
-            | ApplicationErr::EndpointInUse(id, _)
-            | ApplicationErr::AddressNotAvailable(id, _)
-            | ApplicationErr::NotSupported(id)=>{
-                ctx.application_for_bind(*id).
-                    expect("No BindMetadata was found for the above BindId, this should not happen as ApplicationLayerId is taken during bind creation")
-            }
-            ApplicationErr::BadConnection(_) => todo!(),
-            ApplicationErr::DestinationRequired(bind_id) => todo!(),
-            ApplicationErr::HostUnreachable(connection_handle) => todo!(),
-            ApplicationErr::NetworkUnreachable(connection_handle) => todo!(),
-            ApplicationErr::Refused(connection_handle) => todo!(),
-            ApplicationErr::Reset(connection_handle) => todo!(),
-            ApplicationErr::TimedOut(connection_handle) => todo!(),
-            ApplicationErr::BrokenPipe(connection_handle) => todo!(),
-            ApplicationErr::NotConnected(connection_handle) => todo!(),
-            ApplicationErr::InProgress(connection_handle) => todo!(),
-            ApplicationErr::AlreadyConnecting(connection_handle) => todo!(),
-            ApplicationErr::AlreadyConnected(connection_handle) => todo!(),
-            ApplicationErr::WouldBlock(connection_handle) => todo!(),
-            ApplicationErr::MessageTooBig(connection_handle) => todo!(),
-            ApplicationErr::NoBufferSpace(connection_handle) => todo!(),
-            ApplicationErr::NetworkDown(connection_handle) => todo!(),
-            ApplicationErr::Interrupted(connection_handle) => todo!(),
+            ApplicationErr::Bind(id, _) => ctx
+                .application_for_bind(*id)
+                .expect("Tried to report an error for a bind that is already forgotten"),
+            ApplicationErr::Connection(id, _) => ctx
+                .application_for_conn(*id)
+                .expect("Tried to report an error for a connection that is already forgotten"),
         }
     }
 }

@@ -1,11 +1,11 @@
 use crate::{context::view::ViewCtx, physical::id::PhysicalLayerId};
 
-pub(crate) struct ChannelContext {}
+pub(crate) struct PhysicalContext {}
 
-pub type ChanCtx<'a> = ViewCtx<'a, PhysicalLayerId>;
+pub type PhyCtx<'a> = ViewCtx<'a, PhysicalLayerId>;
 
-impl ChanCtx<'_> {
-    fn ctx(&self) -> Option<&ChannelContext> {
+impl PhyCtx<'_> {
+    fn ctx(&self) -> Option<&PhysicalContext> {
         self.sim_ctx.phy_ctx.get(&self.id())
     }
 }

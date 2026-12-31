@@ -41,53 +41,47 @@ pub enum TransportToApplication {
     Error(ApplicationErr),
 }
 
+/// Grouped by what failed. An error never ends a connection by itself, only `Disconnected` does
 #[derive(Debug)]
 pub enum ApplicationErr {
-    /// returns the unbound handle so the app can retry
-    EndpointInUse(BindId, Endpoint),
+    Bind(BindId, BindErr),
+    Connection(ConnectionId, ConnectionErr),
+}
+
+#[derive(Debug)]
+pub enum BindErr {
+    /// a failed bind stays failed; retry with a new `BindId`
+    EndpointInUse(Endpoint),
     /// ephemeral bind found no free port
-    NoPortAvailable(BindId),
+    NoPortAvailable,
     /// bind IP isn't local
-    AddressNotAvailable(BindId, Endpoint),
-    /// UDP send with no destination
-    DestinationRequired(BindId),
-    /// EBADF
-    BadBind(BindId),
-    /// EINVAL
-    InvalidArgument(BindId),
-    /// EOPNOTSUPP
-    NotSupported(BindId),
-    BadConnection(ConnectionId),
-    /// no route to host; conn is dead
-    HostUnreachable(ConnectionId),
-    /// no route to network; conn is dead
-    NetworkUnreachable(ConnectionId),
-    /// nothing listening at the remote; conn is dead
-    Refused(ConnectionId),
-    /// peer sent RST; conn is dead
-    Reset(ConnectionId),
-    /// retries or keepalives gave up; conn is dead
-    TimedOut(ConnectionId),
-    /// send on a broken conn; conn is dead
-    BrokenPipe(ConnectionId),
-    /// conn is not connected
-    NotConnected(ConnectionId),
-    /// connect has started
-    InProgress(ConnectionId),
-    /// connect already pending
-    AlreadyConnecting(ConnectionId),
-    /// connect on a connected conn
-    AlreadyConnected(ConnectionId),
-    /// EAGAIN / EWOULDBLOCK
-    WouldBlock(ConnectionId),
-    /// datagram not sent; conn stays open
-    MessageTooBig(ConnectionId),
-    /// kernel output queue is full
-    NoBufferSpace(ConnectionId),
-    /// local network is down
-    NetworkDown(ConnectionId),
-    /// EINTR
-    Interrupted(ConnectionId),
+    AddressNotAvailable(Endpoint),
+    /// no transport for this protocol, or it refuses the request
+    NotSupported,
+    /// request on a bind that isn't bound
+    BadBind,
+}
+
+#[derive(Debug)]
+pub enum ConnectionErr {
+    /// the conn is gone or its bind isn't bound; only the application wrapper reports this
+    BadConnection,
+    /// send on a conn that isn't connected
+    NotConnected,
+    /// no route to the remote's network
+    NetworkUnreachable,
+    /// the remote's network was reached, but not the host
+    HostUnreachable,
+    /// nothing listening at the remote
+    Refused,
+    /// peer sent RST
+    Reset,
+    /// retries or keepalives gave up
+    TimedOut,
+    /// datagram too large, not sent
+    MessageTooBig,
+    /// send buffer is full, nothing was taken; wait for `Writable`
+    NoBufferSpace,
 }
 
 /// Everything an application can produce, grouped by who receives it.

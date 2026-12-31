@@ -32,7 +32,7 @@ pub struct UdpHeader {
 
 impl UdpHeader {
     const LEN: usize = 8;
-    const PROTOCOL: u32 = 17;
+    const PROTOCOL: u8 = 17;
 
     /// `checksum` holds the pseudo-header sum (IPs + protocol) until `wrap` completes it
     pub fn new(src: Endpoint, dst: Endpoint) -> Self {
@@ -48,29 +48,22 @@ impl UdpHeader {
             source_port: src.port().raw_port().to_be_bytes(),
             dest_port: dst.port().raw_port().to_be_bytes(),
             len: (Self::LEN as u16).to_be_bytes(),
-            checksum: checksum::fold(Self::pseudo_sum(src.ip(), dst.ip())).to_be_bytes(),
-        }
-    }
-
-    /// Pseudo-header sum minus UDP length; zero byte(s) + protocol give the same words in IPv4 and IPv6
-    fn pseudo_sum(src: IpAddress, dst: IpAddress) -> u32 {
-        match (src, dst) {
-            (IpAddress::Ipv4(s), IpAddress::Ipv4(d)) => {
-                checksum::sum(s.octets().into_iter().chain(d.octets()), Self::PROTOCOL)
-            }
-            (IpAddress::Ipv6(s), IpAddress::Ipv6(d)) => {
-                checksum::sum(s.octets().into_iter().chain(d.octets()), Self::PROTOCOL)
-            }
-            _ => panic!("UDP checksum across IP families {src:?} -> {dst:?}"),
+            checksum: checksum::fold(checksum::pseudo_sum(src.ip(), dst.ip(), Self::PROTOCOL))
+                .to_be_bytes(),
         }
     }
 
     /// Pseudo-header + header + payload must sum to all-ones; checksum 0 is "none", legal on IPv4 only
     pub fn verify(&self, src: IpAddress, dst: IpAddress, payload: &PacketData) -> bool {
+        // zeros cut off the end don't change the sum, so the length is checked on its own
+        let len = u16::from_be_bytes(self.len) as u32;
+        if (self.size() + payload.size()) != Size::from_bytes(len) {
+            return false;
+        }
         if self.checksum == [0, 0] {
             return matches!(src, IpAddress::Ipv4(_));
         }
-        let seed = Self::pseudo_sum(src, dst) + u16::from_be_bytes(self.len) as u32;
+        let seed = checksum::pseudo_sum(src, dst, Self::PROTOCOL) + len;
         // header is 8 bytes, so summing it apart from the payload keeps word alignment
         let seed = checksum::sum(Into::<Vec<u8>>::into(*self), seed);
         let total = match payload {
@@ -305,7 +298,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "verify never compares `len` with the payload"]
     fn verify_rejects_a_payload_cut_short() {
         let (src, dst) = (v4([10, 0, 0, 1], 1), v4([10, 0, 0, 2], 2));
         let (header, _) = wrap(src, dst, &[1, 2, 0, 0]);

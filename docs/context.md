@@ -1,0 +1,132 @@
+# Context
+
+The state all layers share, what each of them can see of it, and who may change it.
+
+Describes the working tree on 2026-12-30. All paths are under `crates/simwork-core/src/context/`.
+
+## Overview
+
+| Type      | Who holds it            | What it is                                    |
+| --------- | ----------------------- | --------------------------------------------- |
+| `SimCtx`  | `Sim`, lent to wrappers | everything that is shared                     |
+| `ViewCtx` | impls, per callback     | a limited view of `SimCtx`, tied to one layer |
+| `Node`    | `SimCtx`                | one machine: which layers it has              |
+
+```mermaid
+flowchart LR
+    Sim --> SimCtx
+    SimCtx --> Node["nodes"]
+    SimCtx --> binds
+    SimCtx --> connections
+    SimCtx --> callbacks
+    Wrapper -->|full access| SimCtx
+    Impl -->|through ViewCtx| SimCtx
+```
+
+## `SimCtx`
+
+| Field                                                   | Holds                                                                 |
+| ------------------------------------------------------- | --------------------------------------------------------------------- |
+| `id_generator`, `now`                                   | ids and the clock, see [Simulator](simulator.md)                      |
+| `nodes`                                                 | every machine                                                         |
+| `binds`                                                 | every bind, see [Bind lifecycle](endpoint-bind-lifecycle.md)          |
+| `connections`                                           | every connection, see [Connection lifecycle](connection-lifecycle.md) |
+| `callbacks`, `pending_cancellation`                     | scheduled timers, see [Callback lifecycle](callback-lifecycle.md)     |
+| `app_ctx`, `tran_ctx`, `net_ctx`, `link_ctx`, `phy_ctx` | state per layer; all empty types today                                |
+
+Something belongs in `SimCtx` if more than one layer needs it. Anything only one protocol cares about,
+such as a TCP window or whether a bind is listening, stays in the impl.
+
+## `ViewCtx`
+
+Impls get a `ViewCtx` instead of `SimCtx`. It carries the id of the layer it was made for:
+
+```rust
+pub struct ViewCtx<'a, I> {
+    id: I,
+    pub(crate) sim_ctx: &'a mut SimCtx,
+}
+```
+
+Each layer has its own alias: `AppCtx`, `TranCtx`, `NetCtx`, `LinkCtx` and `PhyCtx`. Because `sim_ctx` is
+`pub(crate)`, an impl in another crate can only use the public methods:
+
+| Method or trait                | `AppCtx` | `TranCtx` | Others |
+| ------------------------------ | -------- | --------- | ------ |
+| `now()`, `next_id()`           | ✅       | ✅        | ✅     |
+| `new_bind(requested)`          | ✅       |           |        |
+| `new_connection(bind, remote)` | ✅       | ✅        |        |
+| `BindLookup`                   | ✅       | ✅        |        |
+| `ConnectionLookup`             | ✅       | ✅        |        |
+| `CancelCallback`               | ✅       | ✅        |        |
+
+The last three are traits, so an impl has to import them before it can call their methods.
+
+A view lives for one callback. The wrapper creates it with `ctx.view(self.id)` and gets `SimCtx` back when
+the impl returns.
+
+## `Node`
+
+A `Node` is one machine. It maps protocols to layers, so a wrapper only needs its `NodeId` to find its
+neighbours:
+
+| Method                       | Finds                                         | Used by                |
+| ---------------------------- | --------------------------------------------- | ---------------------- |
+| `transport_id_from_port`     | the transport for a TCP or UDP port           | application, on `Bind` |
+| `transport_id_from_protocol` | the same, by protocol                         | the method above       |
+| `network_id_from_ip_addr`    | the network layer for an IPv4 or IPv6 address | nothing yet            |
+| `network_id_from_protocol`   | the same, by protocol                         | the method above       |
+
+Only `Bind` goes through `Node`. After that, the bind remembers its transport.
+
+## Binds and connections
+
+```mermaid
+flowchart LR
+    C[ConnectionMetadata] -->|bind| B[BindMetadata]
+    B -->|connections| C
+    B -->|application| A[ApplicationLayerId]
+    B -->|transport| T[TransportLayerId]
+```
+
+A connection doesn't store its application or transport. Both are looked up through its bind, so the
+answer exists in one place only. This is why **a bind must outlive its connections**: without it, their
+events could no longer be delivered.
+
+| Lookup on `SimCtx`                             | Gives                             |
+| ---------------------------------------------- | --------------------------------- |
+| `application_for_bind`, `application_for_conn` | who to send a reply to            |
+| `transport_for_bind`, `transport_for_conn`     | who to send a request to          |
+| `requested_endpoint_for_bind`                  | the endpoint the app asked for    |
+| `is_bound`                                     | whether the bind accepts requests |
+
+## Who changes what
+
+| Change                                        | Made by                                                                |
+| --------------------------------------------- | ---------------------------------------------------------------------- |
+| create a bind                                 | application impl, `new_bind`                                           |
+| `set_bind_bound`                              | transport wrapper                                                      |
+| `set_bind_failed`                             | transport wrapper, or the application wrapper if there is no transport |
+| `set_bind_unbound`                            | transport wrapper                                                      |
+| create a connection                           | application impl to connect, transport impl to accept                  |
+| `set_conn_connected`, `set_conn_disconnected` | transport wrapper                                                      |
+| `forget_conn`                                 | application wrapper, after `on_disconnected`                           |
+| `forget_bind`                                 | `SimCtx` itself, with the last connection                              |
+| `register_callback`, `forget_callback`        | the wrapper that owns the timer                                        |
+| `cancel_callback`                             | any impl, through `CancelCallback`                                     |
+
+These methods check the state they start from and panic if it is wrong. For example, `set_bind_bound`
+only accepts a bind that was never bound.
+
+## Lookups that panic
+
+`ConnectionLookup` panics on a connection that has been forgotten. A transport impl can run into this,
+because a request may still be in the queue when its connection goes away. Check your own state before
+using the lookup, see [Connection lifecycle](connection-lifecycle.md).
+
+## Open gaps
+
+1. Both `new_connection` methods stop at `local: todo!()`. See [Network layer](network-layer.md).
+2. `AppCtx::new_connection` takes `&self` but changes the context. It only compiles because of that
+   `todo!()`, and will need `&mut self`.
+3. A `Node` can't be given any layers: its fields are private and there are no methods to fill them.

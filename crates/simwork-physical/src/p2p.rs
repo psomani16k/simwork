@@ -1,7 +1,7 @@
 use simwork_core::{
-    context::physical::ChanCtx,
+    context::physical::PhyCtx,
     link::events::PhysicalToLink,
-    physical::{events::ChannelOutput, interface::PhysicalLayerImpl},
+    physical::{events::PhysicalLayerOutput, interface::PhysicalLayerImpl},
 };
 use simwork_packet::Packet;
 use simwork_util::{
@@ -22,10 +22,10 @@ pub struct P2PDuplexChannel {
 impl PhysicalLayerImpl for P2PDuplexChannel {
     fn on_packet_from_device(
         &mut self,
-        ctx: &mut ChanCtx,
+        ctx: &mut PhyCtx,
         source: MacAddress,
         packet: Packet,
-    ) -> Vec<(Duration, ChannelOutput)> {
+    ) -> Vec<(Duration, PhysicalLayerOutput)> {
         if source != self.head && source != self.tail {
             return vec![];
         }
@@ -46,18 +46,18 @@ impl PhysicalLayerImpl for P2PDuplexChannel {
         } else {
             events.push((
                 Duration::ZERO,
-                ChannelOutput::ToDevice(source, PhysicalToLink::ChannelBusy(packet)),
+                PhysicalLayerOutput::ToDevice(source, PhysicalToLink::ChannelBusy(packet)),
             ));
             return events;
         }
 
         events.push((
             busy_duration,
-            ChannelOutput::ToDevice(source, PhysicalToLink::ReadyToTransmit),
+            PhysicalLayerOutput::ToDevice(source, PhysicalToLink::ReadyToTransmit),
         ));
         events.push((
             total_delay,
-            ChannelOutput::ToDevice(dest, PhysicalToLink::Data(packet)),
+            PhysicalLayerOutput::ToDevice(dest, PhysicalToLink::Data(packet)),
         ));
 
         events
@@ -77,10 +77,10 @@ pub struct P2PSimplexChannel {
 impl PhysicalLayerImpl for P2PSimplexChannel {
     fn on_packet_from_device(
         &mut self,
-        ctx: &mut ChanCtx,
+        ctx: &mut PhyCtx,
         source: MacAddress,
         packet: Packet,
-    ) -> Vec<(Duration, ChannelOutput)> {
+    ) -> Vec<(Duration, PhysicalLayerOutput)> {
         if source != self.head {
             return vec![];
         }
@@ -88,7 +88,7 @@ impl PhysicalLayerImpl for P2PSimplexChannel {
         if self.channel_busy_till > ctx.now() {
             events.push((
                 Duration::ZERO,
-                ChannelOutput::ToDevice(source, PhysicalToLink::ChannelBusy(packet)),
+                PhysicalLayerOutput::ToDevice(source, PhysicalToLink::ChannelBusy(packet)),
             ));
             return events;
         }
@@ -99,11 +99,11 @@ impl PhysicalLayerImpl for P2PSimplexChannel {
         self.channel_busy_till = ctx.now() + busy_duration;
         events.push((
             total_delay,
-            ChannelOutput::ToDevice(self.tail, PhysicalToLink::Data(packet)),
+            PhysicalLayerOutput::ToDevice(self.tail, PhysicalToLink::Data(packet)),
         ));
         events.push((
             busy_duration,
-            ChannelOutput::ToDevice(self.head, PhysicalToLink::ReadyToTransmit),
+            PhysicalLayerOutput::ToDevice(self.head, PhysicalToLink::ReadyToTransmit),
         ));
         events
     }

@@ -13,7 +13,7 @@ use crate::{
         link::LinkLayerContext,
         network::NetworkLayerContext,
         node::{Node, NodeId},
-        physical::ChannelContext,
+        physical::PhysicalContext,
         transport::TransportLayerContext,
     },
     event::EventId,
@@ -41,7 +41,7 @@ pub struct SimCtx {
     pub tran_ctx: HashMap<TransportLayerId, TransportLayerContext>,
     pub net_ctx: HashMap<NetworkLayerId, NetworkLayerContext>,
     pub link_ctx: HashMap<LinkLayerId, LinkLayerContext>,
-    pub phy_ctx: HashMap<PhysicalLayerId, ChannelContext>,
+    pub phy_ctx: HashMap<PhysicalLayerId, PhysicalContext>,
 }
 
 impl SimCtx {

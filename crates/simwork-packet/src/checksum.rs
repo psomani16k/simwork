@@ -1,5 +1,7 @@
 //! Internet checksum (RFC 1071) helpers, shared by headers whose checksums cover a pseudo-header.
 
+use simwork_util::address::IpAddress;
+
 /// One's-complement sum of big-endian 16-bit words, starting at `seed`; an odd last byte is zero-padded
 pub(crate) fn sum(bytes: impl IntoIterator<Item = u8>, seed: u32) -> u32 {
     let mut bytes = bytes.into_iter();
@@ -9,6 +11,19 @@ pub(crate) fn sum(bytes: impl IntoIterator<Item = u8>, seed: u32) -> u32 {
         sum += u16::from_be_bytes([hi, lo]) as u32;
     }
     sum
+}
+
+/// Pseudo-header sum minus the length; zero byte(s) + protocol give the same words in IPv4 and IPv6
+pub(crate) fn pseudo_sum(src: IpAddress, dst: IpAddress, protocol: u8) -> u32 {
+    match (src, dst) {
+        (IpAddress::Ipv4(s), IpAddress::Ipv4(d)) => {
+            sum(s.octets().into_iter().chain(d.octets()), protocol as u32)
+        }
+        (IpAddress::Ipv6(s), IpAddress::Ipv6(d)) => {
+            sum(s.octets().into_iter().chain(d.octets()), protocol as u32)
+        }
+        _ => panic!("checksum across IP families {src:?} -> {dst:?}"),
+    }
 }
 
 /// Folds carries back into the low 16 bits (end-around carry)

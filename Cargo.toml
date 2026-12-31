@@ -16,3 +16,7 @@ simwork-link = { path = "crates/simwork-link" }
 simwork-network = { path = "crates/simwork-network" }
 simwork-transport = { path = "crates/simwork-transport" }
 simwork-applications = { path = "crates/simwork-applications" }
+
+# simulations run in release; overflow has to panic there too
+[profile.release]
+overflow-checks = true

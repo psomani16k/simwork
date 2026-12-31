@@ -86,12 +86,13 @@ impl IpAddress {
         }
     }
 
+    /// Never across IP families, so an IPv6 `::` doesn't take IPv4 traffic
     pub fn can_accept(&self, ip: Self) -> bool {
         match (*self, ip) {
             (IpAddress::Ipv4(s), IpAddress::Ipv4(o)) => s == o || s.is_unspecified(),
             (IpAddress::Ipv6(s), IpAddress::Ipv6(o)) => s == o || s.is_unspecified(),
-            (IpAddress::Ipv4(_), IpAddress::Ipv6(_)) => todo!(),
-            (IpAddress::Ipv6(_), IpAddress::Ipv4(_)) => todo!(),
+            (IpAddress::Ipv4(_), IpAddress::Ipv6(_)) => false,
+            (IpAddress::Ipv6(_), IpAddress::Ipv4(_)) => false,
         }
     }
 }
@@ -195,5 +196,104 @@ impl MacAddress {
 
     pub fn octets(&self) -> [u8; 6] {
         self.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn v4(octets: [u8; 4]) -> IpAddress {
+        IpAddress::Ipv4(Ipv4Address::new(octets))
+    }
+
+    fn v6(octets: [u8; 16]) -> IpAddress {
+        IpAddress::Ipv6(Ipv6Address::new(octets))
+    }
+
+    #[test]
+    fn octets_round_trip() {
+        let mac = [1, 2, 3, 4, 5, 6];
+        let ip6: [u8; 16] = std::array::from_fn(|i| i as u8);
+        assert_eq!(Ipv4Address::new([1, 2, 3, 4]).octets(), [1, 2, 3, 4]);
+        assert_eq!(Ipv6Address::new(ip6).octets(), ip6);
+        assert_eq!(MacAddress::new(mac).octets(), mac);
+        assert_eq!(MacAddress::BROADCAST.octets(), [0xff; 6]);
+    }
+
+    #[test]
+    fn only_all_zeros_is_unspecified() {
+        assert!(v4([0; 4]).is_unspecified() && v6([0; 16]).is_unspecified());
+        assert!(!v4([0, 0, 0, 1]).is_unspecified());
+        assert!(!v6([1; 16]).is_unspecified());
+    }
+
+    #[test]
+    fn as_unspecified_keeps_the_family() {
+        assert_eq!(v4([1; 4]).as_unspecified(), v4([0; 4]));
+        assert_eq!(v6([1; 16]).as_unspecified(), v6([0; 16]));
+        assert!(v4([1; 4]).is_ipv4() && !v4([1; 4]).is_ipv6());
+        assert!(v6([1; 16]).is_ipv6() && !v6([1; 16]).is_ipv4());
+    }
+
+    #[test]
+    fn conflicts_are_symmetric() {
+        let (a, b, any) = (v4([1; 4]), v4([2; 4]), v4([0; 4]));
+        let (a6, b6, any6) = (v6([1; 16]), v6([2; 16]), v6([0; 16]));
+        for (x, y, conflict) in [
+            (a, a, true),
+            (a, b, false),
+            (a, any, true),
+            (any, any, true),
+            (a6, a6, true),
+            (a6, b6, false),
+            (a6, any6, true),
+            (a, a6, false),
+            (any, any6, false),
+        ] {
+            assert_eq!(x.conflicts_with(y), conflict, "{x:?} {y:?}");
+            assert_eq!(y.conflicts_with(x), conflict, "{y:?} {x:?}");
+        }
+    }
+
+    /// Unlike a conflict, only the accepting side may be unspecified.
+    #[test]
+    fn can_accept_is_one_way() {
+        for (one, two, any) in [
+            (v4([1; 4]), v4([2; 4]), v4([0; 4])),
+            (v6([1; 16]), v6([2; 16]), v6([0; 16])),
+        ] {
+            assert!(one.can_accept(one));
+            assert!(!one.can_accept(two));
+            assert!(any.can_accept(one));
+            assert!(!one.can_accept(any));
+        }
+        assert!(!v4([0; 4]).can_accept(v6([1; 16])));
+        assert!(!v6([0; 16]).can_accept(v4([1; 4])));
+    }
+
+    #[test]
+    fn ports_of_different_protocols_differ() {
+        let (tcp, udp) = (Port::Tcp(80), Port::Udp(80));
+        assert_ne!(tcp, udp);
+        assert_eq!((tcp.raw_port(), udp.raw_port()), (80, 80));
+        assert!(tcp.is_tcp() && !tcp.is_udp());
+        assert!(udp.is_udp() && !udp.is_tcp());
+        assert!(!tcp.is_unspecified() && !udp.is_unspecified());
+        assert!(Port::Tcp(0).is_unspecified() && Port::Udp(0).is_unspecified());
+    }
+
+    #[test]
+    fn unspecified_endpoints() {
+        for (ep, is_v6, port) in [
+            (Endpoint::unspecified_tcp_v4(), false, Port::Tcp(0)),
+            (Endpoint::unspecified_udp_v4(), false, Port::Udp(0)),
+            (Endpoint::unspecified_tcp_v6(), true, Port::Tcp(0)),
+            (Endpoint::unspecified_udp_v6(), true, Port::Udp(0)),
+        ] {
+            assert!(ep.ip().is_unspecified());
+            assert_eq!(ep.ip().is_ipv6(), is_v6);
+            assert_eq!(ep.port(), port);
+        }
     }
 }

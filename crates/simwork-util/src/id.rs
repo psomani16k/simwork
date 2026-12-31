@@ -23,3 +23,26 @@ impl IdGenerator {
         Default::default()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Other(Id);
+
+    impl From<Id> for Other {
+        fn from(id: Id) -> Self {
+            Other(id)
+        }
+    }
+
+    /// The event queue breaks ties by id, so later ids must compare greater.
+    #[test]
+    fn ids_increase_across_types() {
+        let ids = IdGenerator::new();
+        let a: Id = ids.next();
+        let Other(b) = ids.next();
+        let c: Id = ids.next();
+        assert!(a < b && b < c);
+    }
+}

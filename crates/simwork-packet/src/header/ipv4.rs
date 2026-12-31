@@ -16,7 +16,13 @@
 
 use std::ops::{Index, IndexMut};
 
-use crate::{Packet, Wrap, data::PacketData, header::Header, id::PacketId, trailer::Trailer};
+use crate::{
+    Packet, Wrap, checksum,
+    data::PacketData,
+    header::{Header, ip_protocol::IpProtocol},
+    id::PacketId,
+    trailer::Trailer,
+};
 use simwork_util::{
     address::Ipv4Address,
     size::{Size, SizeOf},
@@ -43,8 +49,58 @@ pub struct Ipv4Header {
 }
 
 impl Ipv4Header {
+    const DEFAULT_TTL: u8 = 64;
+
+    /// No options, not a fragment. `wrap` fills in the total length and the checksum
+    pub fn new(src: Ipv4Address, dst: Ipv4Address, protocol: IpProtocol) -> Self {
+        Self {
+            // version 4, header length of 5 4-byte words
+            version_ihl: 0x45,
+            type_of_service: 0,
+            total_len: [0; 2],
+            identification: [0; 2],
+            flags_fragment_offset: [0; 2],
+            ttl: Self::DEFAULT_TTL,
+            protocol: protocol.into(),
+            header_checksum: [0; 2],
+            source_addr: src.octets(),
+            dest_addr: dst.octets(),
+            options: Ipv4Options {
+                len: 0,
+                buf: [0; 40],
+            },
+        }
+    }
+
+    /// The checksum covers only this header, not the payload
+    pub fn verify(&self) -> bool {
+        checksum::fold(checksum::sum(Into::<Vec<u8>>::into(*self), 0)) == 0xffff
+    }
+
     pub fn source_addr(&self) -> Ipv4Address {
         Ipv4Address::new(self.source_addr)
+    }
+
+    pub fn dest_addr(&self) -> Ipv4Address {
+        Ipv4Address::new(self.dest_addr)
+    }
+
+    pub fn protocol(&self) -> IpProtocol {
+        self.protocol.into()
+    }
+
+    /// Header + payload, in bytes
+    pub fn total_len(&self) -> u16 {
+        u16::from_be_bytes(self.total_len)
+    }
+
+    pub fn ttl(&self) -> u8 {
+        self.ttl
+    }
+
+    /// Makes the checksum stale until the next `wrap`
+    pub fn set_ttl(&mut self, ttl: u8) {
+        self.ttl = ttl;
     }
 }
 
@@ -93,7 +149,14 @@ impl SizeOf for Ipv4Header {
 }
 
 impl Wrap<Ipv4Header> for Packet {
-    fn wrap(self, header: Ipv4Header, id: PacketId) -> Self {
+    fn wrap(self, mut header: Ipv4Header, id: PacketId) -> Self {
+        header.total_len = u16::try_from((header.size() + self.size()).as_bytes())
+            .expect("ipv4 packet does not fit in the 16-bit length field")
+            .to_be_bytes();
+        header.header_checksum = [0; 2];
+        let sum = checksum::sum(Into::<Vec<u8>>::into(header), 0);
+        header.header_checksum = (!checksum::fold(sum)).to_be_bytes();
+
         Self {
             header: Header::Ipv4(header),
             data: PacketData::Packet(Box::new(self)),
@@ -169,50 +232,83 @@ impl Into<Vec<u8>> for Ipv4Options {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{checksum, header::tests::assert_layout};
+    use crate::header::tests::assert_layout;
     use simwork_util::id::IdGenerator;
 
-    fn header(options_len: u8) -> Ipv4Header {
-        Ipv4Header {
-            version_ihl: 0x45 + options_len / 4,
-            type_of_service: 0,
-            total_len: [0; 2],
-            identification: [0; 2],
-            flags_fragment_offset: [0; 2],
-            ttl: 64,
-            protocol: 17,
-            header_checksum: [0; 2],
-            source_addr: [10, 0, 0, 1],
-            dest_addr: [10, 0, 0, 2],
-            options: Ipv4Options {
-                len: options_len,
-                buf: [0; 40],
-            },
-        }
+    fn header() -> Ipv4Header {
+        Ipv4Header::new(
+            Ipv4Address::new([192, 168, 0, 1]),
+            Ipv4Address::new([192, 168, 0, 199]),
+            IpProtocol::Udp,
+        )
+    }
+
+    fn wrap(header: Ipv4Header, len: usize) -> Ipv4Header {
+        let ids = IdGenerator::new();
+        let packet = Packet::from_raw_data(vec![0; len], ids.next()).wrap(header, ids.next());
+        let Header::Ipv4(header) = packet.unwrap().0 else {
+            panic!("not an ipv4 header")
+        };
+        header
     }
 
     #[test]
     fn layout_with_and_without_options() {
         for options_len in [0, 4, 40] {
-            assert_layout(header(options_len), 20 + options_len as usize);
+            let mut header = header();
+            header.options.len = options_len;
+            assert_layout(header, 20 + options_len as usize);
         }
     }
 
     #[test]
-    fn source_addr_is_read_back() {
-        assert_eq!(header(0).source_addr().octets(), [10, 0, 0, 1]);
+    fn accessors_return_what_was_built() {
+        let mut header = header();
+        assert_eq!(header.source_addr().octets(), [192, 168, 0, 1]);
+        assert_eq!(header.dest_addr().octets(), [192, 168, 0, 199]);
+        assert_eq!(header.protocol(), IpProtocol::Udp);
+        assert_eq!(header.ttl(), 64);
+        header.set_ttl(63);
+        assert_eq!(header.ttl(), 63);
+    }
+
+    /// The well known example header: 0x73 bytes, don't fragment, checksum b861.
+    #[test]
+    fn wrap_matches_a_known_header() {
+        let mut header = header();
+        header.flags_fragment_offset = [0x40, 0];
+        let wrapped = wrap(header, 0x73 - 20);
+        #[rustfmt::skip]
+        assert_eq!(Into::<Vec<u8>>::into(wrapped), [
+            0x45, 0x00, 0x00, 0x73, 0x00, 0x00, 0x40, 0x00, 0x40, 0x11, 0xb8, 0x61,
+            192, 168, 0, 1, 192, 168, 0, 199,
+        ]);
+        assert_eq!(wrapped.total_len(), 0x73);
+        assert!(wrapped.verify());
     }
 
     #[test]
-    #[ignore = "wrap doesn't fill in total_len and header_checksum yet"]
-    fn wrap_fills_length_and_checksum() {
-        let ids = IdGenerator::new();
-        let packet = Packet::from_raw_data(vec![0; 10], ids.next()).wrap(header(0), ids.next());
-        let bytes: Vec<u8> = packet.into();
-        assert_eq!(bytes[2..4], [0, 30]);
-        assert_eq!(
-            checksum::fold(checksum::sum(bytes[..20].to_vec(), 0)),
-            0xffff
-        );
+    fn verify_catches_every_flipped_bit() {
+        let header = wrap(header(), 10);
+        for bit in 0..160 {
+            let mut bad = header;
+            bad[bit / 8] ^= 1 << (bit % 8);
+            assert!(!bad.verify(), "bit {bit}");
+        }
+    }
+
+    /// What a router does: change the TTL, then wrap again.
+    #[test]
+    fn wrapping_again_refreshes_the_checksum() {
+        let mut header = wrap(header(), 10);
+        header.set_ttl(header.ttl() - 1);
+        assert!(!header.verify());
+        assert!(wrap(header, 10).verify());
+    }
+
+    #[test]
+    #[should_panic(expected = "does not fit in the 16-bit length field")]
+    fn oversized_packet_panics() {
+        wrap(header(), 65516);
     }
 }

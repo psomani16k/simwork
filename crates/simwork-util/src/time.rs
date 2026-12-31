@@ -283,4 +283,11 @@ mod tests {
         assert_eq!(SimTime::EPOCH.to_string(), "0ps since epoch");
         assert_eq!(SimTime::from_ms(2).to_string(), "2.000ms since epoch");
     }
+
+    /// Also in release, where overflow only panics because the workspace asks for it.
+    #[test]
+    #[should_panic(expected = "overflow")]
+    fn subtracting_a_later_time_panics() {
+        let _ = std::hint::black_box(SimTime::from_ps(5)) - SimTime::from_ps(6);
+    }
 }

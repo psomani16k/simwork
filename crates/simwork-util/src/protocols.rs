@@ -21,3 +21,20 @@ pub enum NetworkLayerProtocol {
     Ipv6,
     Arp,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn protocol_follows_the_port() {
+        for (ep, protocol) in [
+            (Endpoint::unspecified_tcp_v4(), TransportLayerProtocol::Tcp),
+            (Endpoint::unspecified_tcp_v6(), TransportLayerProtocol::Tcp),
+            (Endpoint::unspecified_udp_v4(), TransportLayerProtocol::Udp),
+            (Endpoint::unspecified_udp_v6(), TransportLayerProtocol::Udp),
+        ] {
+            assert_eq!(TransportLayerProtocol::from(ep), protocol);
+        }
+    }
+}

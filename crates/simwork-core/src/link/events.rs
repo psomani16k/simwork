@@ -28,7 +28,7 @@ pub enum PhysicalToLink {
     ChannelBusy(Packet),
 }
 
-pub enum LinkOutput {
+pub enum LinkLayerOutput {
     ToSelf(LinkToSelf),
     ToNetwork(LinkToNetwork),
     ToPhysical(LinkToPhysical),

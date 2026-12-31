@@ -1,7 +1,7 @@
 use crate::{
-    application::events::ApplicationErr,
+    application::events::BindErr,
     context::{bind::BindId, callback::CallbackId, connection::ConnectionId, transport::TranCtx},
-    transport::events::TransportOutput,
+    transport::events::TransportLayerOutput,
 };
 use simwork_packet::Packet;
 use simwork_util::{
@@ -21,16 +21,16 @@ pub trait TransportLayerImpl {
         ctx: &mut TranCtx,
         bind: BindId,
         requested: Endpoint,
-    ) -> Result<Endpoint, ApplicationErr>;
+    ) -> Result<Endpoint, BindErr>;
 
-    fn listen(&mut self, ctx: &mut TranCtx, bind: BindId) -> Result<(), ApplicationErr>;
+    fn listen(&mut self, ctx: &mut TranCtx, bind: BindId) -> Result<(), BindErr>;
 
     /// Mint the new conn with `ctx.next_id()` and report it via `Connected`
     fn connect(
         &mut self,
         ctx: &mut TranCtx,
         conn: ConnectionId,
-    ) -> Vec<(Duration, TransportOutput)>;
+    ) -> Vec<(Duration, TransportLayerOutput)>;
 
     /// Send on a connection: its endpoints are fixed
     fn send(
@@ -38,15 +38,15 @@ pub trait TransportLayerImpl {
         ctx: &mut TranCtx,
         conn: ConnectionId,
         data: Vec<u8>,
-    ) -> Vec<(Duration, TransportOutput)>;
+    ) -> Vec<(Duration, TransportLayerOutput)>;
 
     fn disconnect(
         &mut self,
         ctx: &mut TranCtx,
         conn: ConnectionId,
-    ) -> Vec<(Duration, TransportOutput)>;
+    ) -> Vec<(Duration, TransportLayerOutput)>;
 
-    fn unbind(&mut self, ctx: &mut TranCtx, bind: BindId) -> Vec<(Duration, TransportOutput)>;
+    fn unbind(&mut self, ctx: &mut TranCtx, bind: BindId) -> Vec<(Duration, TransportLayerOutput)>;
 
     fn on_receive(
         &mut self,
@@ -54,11 +54,11 @@ pub trait TransportLayerImpl {
         local: IpAddress,
         remote: IpAddress,
         packet: Packet,
-    ) -> Vec<(Duration, TransportOutput)>;
+    ) -> Vec<(Duration, TransportLayerOutput)>;
 
     fn on_callback(
         &mut self,
         ctx: &mut TranCtx,
         id: CallbackId,
-    ) -> Vec<(Duration, TransportOutput)>;
+    ) -> Vec<(Duration, TransportLayerOutput)>;
 }

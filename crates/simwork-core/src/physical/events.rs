@@ -4,19 +4,19 @@ use simwork_util::address::MacAddress;
 
 #[derive(Debug)]
 pub enum PhysicalEvent {
-    FromSelf(ChannelToSelf),
+    FromSelf(PhysicalToSelf),
     FromDevice(MacAddress, LinkToPhysical),
 }
 
 #[derive(Debug)]
-pub enum ChannelToSelf {}
+pub enum PhysicalToSelf {}
 
 #[derive(Debug)]
 pub enum LinkToPhysical {
     Send(Packet),
 }
 
-pub enum ChannelOutput {
-    ToSelf(ChannelToSelf),
+pub enum PhysicalLayerOutput {
+    ToSelf(PhysicalToSelf),
     ToDevice(MacAddress, PhysicalToLink),
 }

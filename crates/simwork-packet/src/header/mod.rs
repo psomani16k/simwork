@@ -1,6 +1,7 @@
 pub mod arp;
 pub mod ethernet;
 pub mod icmp;
+pub mod ip_protocol;
 pub mod ipv4;
 pub mod ipv6;
 pub mod tcp;
@@ -130,7 +131,7 @@ impl IndexMut<usize> for Header {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use simwork_util::address::{Ipv4Address, MacAddress};
+    use simwork_util::address::{Endpoint, IpAddress, Ipv4Address, MacAddress, Port};
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
     /// Numbers every byte through `index_mut`, then expects `index`, `into` and `size` to agree.
@@ -150,11 +151,17 @@ pub(crate) mod tests {
         assert!(catch_unwind(AssertUnwindSafe(|| header[len] = 0)).is_err());
     }
 
+    fn tcp_header() -> TcpHeader {
+        let ip = IpAddress::Ipv4(Ipv4Address::new([10, 0, 0, 1]));
+        let ep = Endpoint::new(ip, Port::Tcp(1));
+        TcpHeader::new(ep, ep)
+    }
+
     #[test]
     fn enum_forwards_to_the_inner_header() {
         let mac = MacAddress::BROADCAST;
         let ip = Ipv4Address::UNSPECIFIED;
-        assert_layout(Header::Tcp(TcpHeader::default()), 20);
+        assert_layout(Header::Tcp(tcp_header()), 20);
         assert_layout(
             Header::Ethernet(EthernetHeader::new(mac, mac, ethernet::EtherType::Arp)),
             14,
@@ -168,7 +175,7 @@ pub(crate) mod tests {
 
     #[test]
     fn predicates_match_only_their_own_variant() {
-        let tcp = Header::Tcp(TcpHeader::default());
+        let tcp = Header::Tcp(tcp_header());
         assert!(tcp.is_tcp());
         assert!(!tcp.is_udp() && !tcp.is_ipv4() && !tcp.is_ipv6());
         assert!(!tcp.is_arp() && !tcp.is_raw_data());

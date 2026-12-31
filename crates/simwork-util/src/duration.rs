@@ -95,8 +95,12 @@ impl Duration {
     /// Scales by an arbitrary factor, rounding down. Useful for rates and
     /// derating (e.g. `d.scale(0.5)` to halve a delay). Loses precision above
     /// what an `f64` can hold exactly, so prefer [`Duration::checked_mul`] and
-    /// [`Div`] for exact ratios.
+    /// [`Div`] for exact ratios. Panics if `factor` is negative, NaN or infinite.
     pub fn scale(self, factor: f64) -> Duration {
+        assert!(
+            factor.is_finite() && factor >= 0.0,
+            "cannot scale by {factor}"
+        );
         Duration((self.0 as f64 * factor) as u128)
     }
 }
@@ -320,5 +324,12 @@ mod tests {
         assert_eq!(Duration::us(1500).to_string(), "1.500ms");
         assert_eq!(Duration::ms(2).to_string(), "2.000ms");
         assert_eq!(Duration::sec(90).to_string(), "90.000s");
+    }
+
+    #[test]
+    fn scale_panics_on_a_senseless_factor() {
+        for factor in [-1.0, f64::NAN, f64::INFINITY] {
+            assert!(std::panic::catch_unwind(|| Duration::sec(1).scale(factor)).is_err());
+        }
     }
 }
