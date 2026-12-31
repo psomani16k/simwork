@@ -200,8 +200,10 @@ impl Bandwidth {
     /// Same as [`Bandwidth::transmission_time_bytes`], panicking instead of
     /// reporting either edge.
     pub fn unchecked_transmission_time_bytes(&self, bytes: u64) -> Duration {
-        self.transmission_time_bytes(bytes)
-            .expect("nothing ever serialises onto a zero bandwidth link")
+        let bits = bytes
+            .checked_mul(8)
+            .expect("byte count is too large to count in bits");
+        self.unchecked_transmission_time(bits)
     }
 
     /// Bits carried over `duration` at this rate, truncating any partial bit.
@@ -604,6 +606,12 @@ mod tests {
         assert_eq!(Bandwidth::ZERO.transmission_time_bytes(1), None);
         // A byte count too wide to express in bits is the other None.
         assert_eq!(bw.transmission_time_bytes(u64::MAX), None);
+    }
+
+    #[test]
+    #[should_panic(expected = "byte count is too large")]
+    fn unchecked_transmission_time_bytes_names_the_real_cause() {
+        Bandwidth::from_mega_bits_per_sec(1).unchecked_transmission_time_bytes(u64::MAX);
     }
 
     #[test]

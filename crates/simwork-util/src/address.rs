@@ -1,3 +1,6 @@
+use std::fmt;
+use std::net::Ipv6Addr;
+
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct Ipv4Address([u8; 4]);
 
@@ -5,7 +8,7 @@ impl Ipv4Address {
     /// `0.0.0.0`: any local address.
     pub const UNSPECIFIED: Self = Ipv4Address([0u8; 4]);
 
-    pub fn new(octets: [u8; 4]) -> Self {
+    pub const fn new(octets: [u8; 4]) -> Self {
         Ipv4Address(octets)
     }
 
@@ -18,6 +21,14 @@ impl Ipv4Address {
     }
 }
 
+/// `10.0.0.1`
+impl fmt::Display for Ipv4Address {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let [a, b, c, d] = self.0;
+        write!(f, "{a}.{b}.{c}.{d}")
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct Ipv6Address([u8; 16]);
 
@@ -25,7 +36,7 @@ impl Ipv6Address {
     /// `::`: any local address.
     pub const UNSPECIFIED: Self = Ipv6Address([0u8; 16]);
 
-    pub fn new(octets: [u8; 16]) -> Self {
+    pub const fn new(octets: [u8; 16]) -> Self {
         Ipv6Address(octets)
     }
 
@@ -35,6 +46,13 @@ impl Ipv6Address {
 
     pub fn is_unspecified(&self) -> bool {
         *self == Self::UNSPECIFIED
+    }
+}
+
+/// Shortened, such as `fd00::1`
+impl fmt::Display for Ipv6Address {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", Ipv6Addr::from(self.0))
     }
 }
 
@@ -97,6 +115,15 @@ impl IpAddress {
     }
 }
 
+impl fmt::Display for IpAddress {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            IpAddress::Ipv4(ip) => write!(f, "{ip}"),
+            IpAddress::Ipv6(ip) => write!(f, "{ip}"),
+        }
+    }
+}
+
 /// The name a socket is reachable by, and the widest address vocabulary the
 /// application layer is given: an application may name a peer, but nothing it
 /// holds can say how that peer is reached.
@@ -107,7 +134,7 @@ pub struct Endpoint {
 }
 
 impl Endpoint {
-    pub fn new(ip: IpAddress, port: Port) -> Self {
+    pub const fn new(ip: IpAddress, port: Port) -> Self {
         Endpoint { ip, port }
     }
 
@@ -190,12 +217,20 @@ pub struct MacAddress([u8; 6]);
 impl MacAddress {
     pub const BROADCAST: Self = MacAddress([255u8; 6]);
 
-    pub fn new(octets: [u8; 6]) -> Self {
+    pub const fn new(octets: [u8; 6]) -> Self {
         Self(octets)
     }
 
     pub fn octets(&self) -> [u8; 6] {
         self.0
+    }
+}
+
+/// `02:00:00:00:00:01`
+impl fmt::Display for MacAddress {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let [a, b, c, d, e, g] = self.0;
+        write!(f, "{a:02x}:{b:02x}:{c:02x}:{d:02x}:{e:02x}:{g:02x}")
     }
 }
 
@@ -219,6 +254,32 @@ mod tests {
         assert_eq!(Ipv6Address::new(ip6).octets(), ip6);
         assert_eq!(MacAddress::new(mac).octets(), mac);
         assert_eq!(MacAddress::BROADCAST.octets(), [0xff; 6]);
+    }
+
+    #[test]
+    fn new_works_in_constants() {
+        const IP: Ipv4Address = Ipv4Address::new([10, 0, 0, 1]);
+        const IP6: Ipv6Address = Ipv6Address::new([1; 16]);
+        const MAC: MacAddress = MacAddress::new([2; 6]);
+        const EP: Endpoint = Endpoint::new(IpAddress::Ipv4(IP), Port::Tcp(80));
+        assert_eq!(EP.ip(), IpAddress::Ipv4(IP));
+        assert_eq!((IP6.octets(), MAC.octets()), ([1; 16], [2; 6]));
+    }
+
+    #[test]
+    fn display_uses_the_usual_notation() {
+        assert_eq!(Ipv4Address::new([10, 0, 0, 1]).to_string(), "10.0.0.1");
+        assert_eq!(v4([255; 4]).to_string(), "255.255.255.255");
+
+        let mut ip = [0; 16];
+        assert_eq!(v6(ip).to_string(), "::");
+        (ip[0], ip[15]) = (0xfd, 1);
+        assert_eq!(v6(ip).to_string(), "fd00::1");
+        assert_eq!(Ipv6Address::new(ip).to_string(), "fd00::1");
+
+        let mac = MacAddress::new([0x02, 0, 0, 0xab, 0, 0x01]);
+        assert_eq!(mac.to_string(), "02:00:00:ab:00:01");
+        assert_eq!(MacAddress::BROADCAST.to_string(), "ff:ff:ff:ff:ff:ff");
     }
 
     #[test]

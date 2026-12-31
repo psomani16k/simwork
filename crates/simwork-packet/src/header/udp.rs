@@ -14,7 +14,11 @@
 use std::ops::{Index, IndexMut};
 
 use crate::{
-    Packet, Wrap, checksum, data::PacketData, header::Header, id::PacketId, trailer::Trailer,
+    Packet, Wrap, checksum,
+    data::PacketData,
+    header::{Header, ProtocolHeader},
+    id::PacketId,
+    trailer::Trailer,
 };
 use simwork_util::{
     address::{Endpoint, IpAddress, Port},
@@ -169,6 +173,15 @@ impl Wrap<UdpHeader> for Packet {
             data: PacketData::Packet(Box::new(self)),
             trailer: Trailer::None,
             id,
+        }
+    }
+}
+
+impl ProtocolHeader for UdpHeader {
+    fn from_header(header: &Header) -> Option<Self> {
+        match header {
+            Header::Udp(h) => Some(*h),
+            _ => None,
         }
     }
 }

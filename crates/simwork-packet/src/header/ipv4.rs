@@ -19,7 +19,7 @@ use std::ops::{Index, IndexMut};
 use crate::{
     Packet, Wrap, checksum,
     data::PacketData,
-    header::{Header, ip_protocol::IpProtocol},
+    header::{Header, ProtocolHeader, ip_protocol::IpProtocol},
     id::PacketId,
     trailer::Trailer,
 };
@@ -181,6 +181,15 @@ impl Into<Vec<u8>> for Ipv4Header {
         bytes.extend_from_slice(&self.dest_addr);
         bytes.append(&mut self.options.into());
         bytes
+    }
+}
+
+impl ProtocolHeader for Ipv4Header {
+    fn from_header(header: &Header) -> Option<Self> {
+        match header {
+            Header::Ipv4(h) => Some(*h),
+            _ => None,
+        }
     }
 }
 

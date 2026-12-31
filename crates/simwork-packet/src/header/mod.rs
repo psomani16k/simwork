@@ -128,6 +128,12 @@ impl IndexMut<usize> for Header {
     }
 }
 
+/// Links a header struct to its `Header` variant, so a `Packet` can be searched by type
+pub trait ProtocolHeader: Copy {
+    /// `None` if `header` is another protocol's
+    fn from_header(header: &Header) -> Option<Self>;
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;

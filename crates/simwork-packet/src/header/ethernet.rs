@@ -25,7 +25,7 @@ use std::ops::{Index, IndexMut};
 use crate::{
     Packet, Wrap,
     data::PacketData,
-    header::Header,
+    header::{Header, ProtocolHeader},
     id::PacketId,
     trailer::{EthernetPaddingFcs, Trailer},
 };
@@ -132,6 +132,15 @@ impl Wrap<EthernetHeader> for Packet {
         trailer.set_fcs(fcs);
         header_packet.trailer = Trailer::EthernetTrailer(trailer);
         header_packet
+    }
+}
+
+impl ProtocolHeader for EthernetHeader {
+    fn from_header(header: &Header) -> Option<Self> {
+        match header {
+            Header::Ethernet(h) => Some(*h),
+            _ => None,
+        }
     }
 }
 

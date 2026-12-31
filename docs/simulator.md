@@ -91,14 +91,15 @@ at the same instant are handled in the order they were created. Two things follo
 
 ## Time
 
-- `SimTime` is a point in time and `Duration` is a length, both in `simwork-util`.
+- [`SimTime`](util/sim-time.md) is a point in time and [`Duration`](util/duration.md) is a length, both in
+  `simwork-util`.
 - `ctx.now()` is the timestamp of the event being handled. It doesn't change during a callback.
 - `SimCtx::forward_clock_to_timestamp` panics if time would go backwards.
 - To make something happen later, return it with a delay. There is no other way to wait.
 
 ## Ids
 
-One `IdGenerator` serves every id type, so an id is unique across all of them. Each type wraps the same
+One [`IdGenerator`](util/id-generator.md) serves every id type, so an id is unique across all of them. Each type wraps the same
 `Id`:
 
 ```rust

@@ -6,7 +6,12 @@ pub mod trailer;
 
 use std::ops::{Index, IndexMut};
 
-use crate::{data::PacketData, header::Header, id::PacketId, trailer::Trailer};
+use crate::{
+    data::PacketData,
+    header::{Header, ProtocolHeader},
+    id::PacketId,
+    trailer::Trailer,
+};
 use simwork_util::size::{Size, SizeOf};
 
 #[derive(Debug)]
@@ -48,8 +53,56 @@ impl Packet {
         &self.data
     }
 
+    /// This packet and everything nested in it, outermost first
+    pub fn layers(&self) -> PacketLayers<'_> {
+        PacketLayers { next: Some(self) }
+    }
+
+    /// The outermost `H`
+    pub fn header<H: ProtocolHeader>(&self) -> Option<H> {
+        self.layers()
+            .find_map(|layer| H::from_header(&layer.header))
+    }
+
+    /// The packet from the outermost `H` inwards. Measure this one: `size` and `bytes` include
+    /// every header around it
+    pub fn layer<H: ProtocolHeader>(&self) -> Option<&Packet> {
+        self.layers()
+            .find(|layer| H::from_header(&layer.header).is_some())
+    }
+
+    /// Same as `layer`, but drops everything around it. Needed before wrapping again
+    pub fn into_layer<H: ProtocolHeader>(mut self) -> Option<Packet> {
+        while H::from_header(&self.header).is_none() {
+            match self.data {
+                PacketData::Packet(inner) => self = *inner,
+                PacketData::Data(_) => return None,
+            }
+        }
+        Some(self)
+    }
+
+    #[deprecated]
     pub fn peek_header(&self) -> &Header {
         &self.header
+    }
+
+    pub fn header_at(&self, index: usize) -> Option<Header> {
+        if index == 0 {
+            Some(self.header)
+        } else {
+            match &self.data {
+                PacketData::Data(_) => None,
+                PacketData::Packet(packet) => packet.header_at(index - 1),
+            }
+        }
+    }
+
+    pub fn headers(&self) -> PacketHeaders<'_> {
+        PacketHeaders {
+            packet: self,
+            index: 0,
+        }
     }
 
     pub fn peek_trailer(&self) -> &Trailer {
@@ -166,6 +219,43 @@ impl Packet {
     }
 }
 
+pub struct PacketLayers<'a> {
+    next: Option<&'a Packet>,
+}
+
+impl<'a> Iterator for PacketLayers<'a> {
+    type Item = &'a Packet;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let packet = self.next?;
+        self.next = match &packet.data {
+            PacketData::Packet(inner) => Some(inner),
+            PacketData::Data(_) => None,
+        };
+        Some(packet)
+    }
+}
+
+pub struct PacketHeaders<'a> {
+    packet: &'a Packet,
+    index: usize,
+}
+
+impl<'a> Iterator for PacketHeaders<'a> {
+    type Item = Header;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let h = self.packet.header_at(self.index)?;
+        match h.is_raw_data() {
+            true => None,
+            false => {
+                self.index += 1;
+                Some(h)
+            }
+        }
+    }
+}
+
 pub trait Wrap<T> {
     fn wrap(self, header: T, id: PacketId) -> Self;
 }
@@ -175,6 +265,9 @@ mod tests {
     use super::*;
     use crate::header::{
         ethernet::{EtherType, EthernetHeader},
+        ip_protocol::IpProtocol,
+        ipv4::Ipv4Header,
+        tcp::TcpHeader,
         udp::UdpHeader,
     };
     use simwork_util::{
@@ -237,6 +330,77 @@ mod tests {
         let (header, data, _) = datagram.unwrap();
         assert!(header.is_udp());
         assert_eq!(Into::<Vec<u8>>::into(data), b"hello");
+    }
+
+    fn ip(last: u8) -> Ipv4Address {
+        Ipv4Address::new([10, 0, 0, last])
+    }
+
+    /// "hello" in UDP in IPv4, from 10.0.0.1 to 10.0.0.2
+    fn ip_packet(ids: &IdGenerator) -> Packet {
+        let ep = |last| Endpoint::new(IpAddress::Ipv4(ip(last)), Port::Udp(7));
+        Packet::from_raw_data(b"hello".to_vec(), ids.next())
+            .wrap(UdpHeader::new(ep(1), ep(2)), ids.next())
+            .wrap(Ipv4Header::new(ip(1), ip(2), IpProtocol::Udp), ids.next())
+    }
+
+    fn ethernet() -> EthernetHeader {
+        let mac = MacAddress::BROADCAST;
+        EthernetHeader::new(mac, mac, EtherType::Ipv4)
+    }
+
+    #[test]
+    fn layers_and_headers_go_from_the_outside_in() {
+        let ids = IdGenerator::new();
+        let packet = ip_packet(&ids).wrap(ethernet(), ids.next());
+        // ethernet pads to 64, the others have their own sizes
+        let sizes: Vec<_> = packet.layers().map(|l| l.size().as_bytes()).collect();
+        assert_eq!(sizes, [64, 33, 13, 5]);
+        // without the raw data
+        let sizes: Vec<_> = packet.headers().map(|h| h.size().as_bytes()).collect();
+        assert_eq!(sizes, [14, 20, 8]);
+    }
+
+    #[test]
+    fn a_header_is_found_at_any_depth() {
+        let ids = IdGenerator::new();
+        let bare = ip_packet(&ids);
+        let framed = ip_packet(&ids).wrap(ethernet(), ids.next());
+        for packet in [bare, framed] {
+            assert_eq!(packet.header::<Ipv4Header>().unwrap().dest_addr(), ip(2));
+            let udp = packet.header::<UdpHeader>().unwrap();
+            let segment = packet.layer::<UdpHeader>().unwrap();
+            assert_eq!(segment.size().as_bytes(), 13);
+            let (src, dst) = (IpAddress::Ipv4(ip(1)), IpAddress::Ipv4(ip(2)));
+            assert!(udp.verify(src, dst, segment.peek_data()));
+
+            // only looks inwards
+            assert!(segment.header::<Ipv4Header>().is_none());
+            assert!(packet.header::<TcpHeader>().is_none());
+            assert!(packet.layer::<TcpHeader>().is_none());
+            assert!(packet.into_layer::<TcpHeader>().is_none());
+        }
+    }
+
+    #[test]
+    fn the_outermost_match_wins() {
+        let ids = IdGenerator::new();
+        let tunnel =
+            ip_packet(&ids).wrap(Ipv4Header::new(ip(2), ip(1), IpProtocol::Udp), ids.next());
+        assert_eq!(tunnel.header::<Ipv4Header>().unwrap().dest_addr(), ip(1));
+        assert_eq!(tunnel.layer::<Ipv4Header>().unwrap().id(), tunnel.id());
+    }
+
+    #[test]
+    fn into_layer_drops_what_is_outside() {
+        let ids = IdGenerator::new();
+        let packet = ip_packet(&ids);
+        let (id, bytes) = (packet.id(), packet.bytes().collect::<Vec<_>>());
+        let packet = packet.wrap(ethernet(), ids.next());
+        let packet = packet.into_layer::<Ipv4Header>().unwrap();
+        assert_eq!(packet.id(), id);
+        assert_eq!(packet.bytes().collect::<Vec<_>>(), bytes);
+        assert!(packet.header::<EthernetHeader>().is_none());
     }
 
     #[test]

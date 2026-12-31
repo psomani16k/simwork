@@ -334,10 +334,13 @@ impl<'a> Sum<&'a Size> for Size {
     }
 }
 
+/// `{}` picks a unit, such as `12.000kb`; `{:#}` gives the exact count, `12000 bits`
 impl fmt::Display for Size {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let bits = self.0;
-        if bits < 1_000 {
+        if f.alternate() {
+            write!(f, "{bits} bits")
+        } else if bits < 1_000 {
             write!(f, "{}b", bits)
         } else if bits < 1_000_000 {
             write!(f, "{:.3}kb", bits as f64 / 1_000.0)
@@ -683,6 +686,17 @@ mod tests {
         assert_eq!(Size::from_kilo_bits(1_500).to_string(), "1.500Mb");
         assert_eq!(Size::from_giga_bits(10).to_string(), "10.000Gb");
         assert_eq!(Size::from_tera_bits(2).to_string(), "2.000Tb");
+    }
+
+    #[test]
+    fn alternate_display_is_exact() {
+        assert_eq!(format!("{:#}", Size::ZERO), "0 bits");
+        assert_eq!(format!("{:#}", Size::from_bytes(1500)), "12000 bits");
+        // `{}` would round this to 1.235Gb
+        assert_eq!(
+            format!("{:#}", Size::from_bits(1_234_567_891)),
+            "1234567891 bits"
+        );
     }
 
     #[test]

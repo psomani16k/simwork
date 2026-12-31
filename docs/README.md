@@ -82,6 +82,8 @@ Layers never call each other. Everything between them goes through the queue, ev
 | [Connection lifecycle](connection-lifecycle.md)  | connect, accept, send, receive, disconnect     |
 | [Callback lifecycle](callback-lifecycle.md)      | timers: schedule, fire, cancel                 |
 | [Network layer](network-layer.md)                | design for the network layer, mostly not built |
+| [Packets](packets.md)                            | `simwork-packet`: building and reading packets |
+| [Basic types](util/README.md)                    | `simwork-util`: time, sizes, addresses, ids    |
 
 Start with Simulator and Context. The lifecycle docs build on both.
 

@@ -27,7 +27,7 @@ use std::ops::{Index, IndexMut};
 use crate::{
     Packet, Wrap,
     data::PacketData,
-    header::{Header, ip_protocol::IpProtocol},
+    header::{Header, ProtocolHeader, ip_protocol::IpProtocol},
     id::PacketId,
     trailer::Trailer,
 };
@@ -162,6 +162,15 @@ impl Into<Vec<u8>> for Ipv6Header {
         bytes.extend_from_slice(&self.source_addr);
         bytes.extend_from_slice(&self.dest_addr);
         bytes
+    }
+}
+
+impl ProtocolHeader for Ipv6Header {
+    fn from_header(header: &Header) -> Option<Self> {
+        match header {
+            Header::Ipv6(h) => Some(*h),
+            _ => None,
+        }
     }
 }
 

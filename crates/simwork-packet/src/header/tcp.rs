@@ -23,7 +23,11 @@
 use std::ops::{Index, IndexMut};
 
 use crate::{
-    Packet, Wrap, checksum, data::PacketData, header::Header, id::PacketId, trailer::Trailer,
+    Packet, Wrap, checksum,
+    data::PacketData,
+    header::{Header, ProtocolHeader},
+    id::PacketId,
+    trailer::Trailer,
 };
 use simwork_util::{
     address::{Endpoint, IpAddress, Port},
@@ -237,6 +241,15 @@ impl Into<Vec<u8>> for TcpHeader {
         bytes.extend_from_slice(&self.urgent_pointer);
         bytes.append(&mut self.options.into());
         bytes
+    }
+}
+
+impl ProtocolHeader for TcpHeader {
+    fn from_header(header: &Header) -> Option<Self> {
+        match header {
+            Header::Tcp(h) => Some(*h),
+            _ => None,
+        }
     }
 }
 

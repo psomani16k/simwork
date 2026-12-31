@@ -1,3 +1,4 @@
+use crate::context::callback::CallbackId;
 use crate::{link::events::NetworkToLink, transport::events::NetworkToTransport};
 use simwork_packet::Packet;
 use simwork_util::address::{Endpoint, IpAddress, MacAddress};
@@ -7,11 +8,17 @@ use simwork_util::protocols::TransportLayerProtocol;
 pub enum NetworkEvent {
     FromSelf(NetworkToSelf),
     FromTransport(TransportToNetwork),
+    FromNetwork(NetworkToNetwork),
     FromLink(LinkToNetwork),
 }
 
 #[derive(Debug)]
-pub enum NetworkToSelf {}
+pub enum NetworkToSelf {
+    Callback(CallbackId),
+}
+
+#[derive(Debug)]
+pub enum NetworkToNetwork {}
 
 #[derive(Debug)]
 pub enum TransportToNetwork {

@@ -21,7 +21,7 @@ use std::ops::{Index, IndexMut};
 use crate::{
     Packet, Wrap,
     data::PacketData,
-    header::{Header, ethernet::EtherType},
+    header::{Header, ProtocolHeader, ethernet::EtherType},
     id::PacketId,
     trailer::Trailer,
 };
@@ -162,6 +162,15 @@ impl Into<Vec<u8>> for ArpHeader {
         bytes.extend_from_slice(&self.target_hardware_addr);
         bytes.extend_from_slice(&self.target_protocol_addr);
         bytes
+    }
+}
+
+impl ProtocolHeader for ArpHeader {
+    fn from_header(header: &Header) -> Option<Self> {
+        match header {
+            Header::Arp(h) => Some(*h),
+            _ => None,
+        }
     }
 }
 

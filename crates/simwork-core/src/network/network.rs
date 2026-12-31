@@ -3,7 +3,8 @@ use crate::{
     event::Event,
     network::{
         events::{
-            LinkToNetwork, NetworkEvent, NetworkLayerOutput, NetworkToSelf, TransportToNetwork,
+            LinkToNetwork, NetworkEvent, NetworkLayerOutput, NetworkToNetwork, NetworkToSelf,
+            TransportToNetwork,
         },
         id::NetworkLayerId,
         interface::NetworkLayerImpl,
@@ -26,6 +27,9 @@ impl NetworkLayer {
                 self.handle_event_from_socket(ctx, from_socket)
             }
             NetworkEvent::FromLink(from_device) => self.handle_event_from_device(ctx, from_device),
+            NetworkEvent::FromNetwork(from_network) => {
+                self.handle_event_from_network(ctx, from_network)
+            }
         };
 
         let mut events = Vec::with_capacity(output_events.len());
@@ -41,7 +45,9 @@ impl NetworkLayer {
         ctx: &mut SimCtx,
         event: NetworkToSelf,
     ) -> Vec<(Duration, NetworkLayerOutput)> {
-        match event {}
+        match event {
+            NetworkToSelf::Callback(callback_id) => todo!(),
+        }
     }
 
     fn handle_event_from_socket(
@@ -70,6 +76,14 @@ impl NetworkLayer {
                 self.layer_impl.on_packet_from_device(&mut node_ctx, packet)
             }
         }
+    }
+
+    fn handle_event_from_network(
+        &mut self,
+        ctx: &mut SimCtx,
+        event: NetworkToNetwork,
+    ) -> Vec<(Duration, NetworkLayerOutput)> {
+        match event {}
     }
 
     fn sim_event(&self, ctx: &mut SimCtx, delay: Duration, event: NetworkLayerOutput) -> Event {
