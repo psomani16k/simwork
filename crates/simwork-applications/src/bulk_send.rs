@@ -1,15 +1,15 @@
 //! Sends zeros as fast as the transport takes them, until stopped.
 //!
-//! Only sensible on TCP, where `Writable` follows the send buffer and congestion control. On UDP
-//! nothing slows it down: with no `Writable` it sends nothing, and with too many it never ends.
+//! Only sensible on TCP, where buffer space is freed as data is acknowledged. On UDP nothing slows
+//! it down: if the space is freed at once, it sends forever without time moving on.
 
 use simwork_core::{
     application::{events::ApplicationErr, interface::ApplicationImpl},
     context::{application::AppCtx, bind::BindId, callback::CallbackId, connection::ConnectionId},
 };
-use simwork_util::{address::Endpoint, duration::Duration, size::Size};
+use simwork_util::address::Endpoint;
 
-use crate::common::{Client, Output};
+use crate::common::{Client, Output, send_whole};
 
 pub struct BulkSendApplication {
     client: Client,
@@ -52,17 +52,14 @@ impl ApplicationImpl for BulkSendApplication {
         self.client.on_disconnected(conn)
     }
 
-    fn on_sendable(
-        &mut self,
-        _ctx: &mut AppCtx,
-        conn: ConnectionId,
-        buf: &mut [u8],
-    ) -> (Duration, Size) {
+    fn on_sendable(&mut self, ctx: &mut AppCtx, conn: ConnectionId) -> Vec<Output> {
         if !self.client.is_current(conn) {
-            return (Duration::ZERO, Size::ZERO);
+            return vec![];
         }
-        // `buf` is already zeroed
-        (Duration::ZERO, Size::from_bits(buf.len() as u64 * 8))
+        let space = ctx.sendable_space(conn).as_bytes();
+        send_whole(ctx, conn, vec![0; space as usize])
+            .into_iter()
+            .collect()
     }
 
     fn on_receive(
@@ -93,7 +90,8 @@ impl ApplicationImpl for BulkSendApplication {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_util::{Harness, TCP};
+    use crate::test_util::{Harness, Out, TCP, now, outs};
+    use simwork_util::size::Size;
 
     #[test]
     fn fills_every_buffer_until_stopped() {
@@ -102,11 +100,14 @@ mod tests {
         let (_, conn) = h.connect(&mut app.client, TCP);
         assert!(app.on_connected(&mut h.ctx(), conn).is_empty());
         for bytes in [1500, 1] {
-            let filled = app.on_sendable(&mut h.ctx(), conn, &mut vec![0; bytes as usize]);
-            assert_eq!(filled, (Duration::ZERO, Size::from_bytes(bytes)));
+            h.set_space(conn, bytes);
+            let outputs = app.on_sendable(&mut h.ctx(), conn);
+            assert_eq!(outs(&outputs), [now(Out::Send(conn, bytes as usize))]);
+            assert_eq!(h.ctx().sendable_space(conn), Size::ZERO);
+            assert!(app.on_sendable(&mut h.ctx(), conn).is_empty());
         }
         app.on_stop(&mut h.ctx());
-        let filled = app.on_sendable(&mut h.ctx(), conn, &mut [0; 10]);
-        assert_eq!(filled, (Duration::ZERO, Size::ZERO));
+        h.set_space(conn, 10);
+        assert!(app.on_sendable(&mut h.ctx(), conn).is_empty());
     }
 }

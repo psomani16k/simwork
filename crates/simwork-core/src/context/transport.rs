@@ -10,6 +10,8 @@ use crate::{
     transport::id::TransportLayerId,
 };
 
+use super::connection::ConnectionBuffer;
+
 pub struct TransportLayerContext {}
 
 pub type TranCtx<'a> = ViewCtx<'a, TransportLayerId>;
@@ -34,6 +36,7 @@ impl TranCtx<'_> {
             // comes from the network layer's ctx; fill in with the transport <-> network work
             local: todo!(),
             connected: false,
+            buffer: ConnectionBuffer::Full,
         };
         {
             let bind_md = self

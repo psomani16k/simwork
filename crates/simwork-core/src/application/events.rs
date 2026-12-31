@@ -35,7 +35,14 @@ pub enum TransportToApplication {
     Accepted(ConnectionId),
     /// always the last event for a conn
     Disconnected(ConnectionId),
-    Writable(ConnectionId, Size),
+    /// once after `Connected`/`Accepted`, then whenever space is freed
+    Sendable {
+        conn: ConnectionId,
+        /// space freed since the last one, not the total
+        freed: Size,
+        /// whether part of the data can be taken; false for datagrams
+        partial: bool,
+    },
     Received(ConnectionId, Vec<u8>),
     /// (bind, sender, data)
     Error(ApplicationErr),
@@ -80,8 +87,6 @@ pub enum ConnectionErr {
     TimedOut,
     /// datagram too large, not sent
     MessageTooBig,
-    /// send buffer is full, nothing was taken; wait for `Writable`
-    NoBufferSpace,
 }
 
 /// Everything an application can produce, grouped by who receives it.

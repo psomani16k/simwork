@@ -28,11 +28,28 @@ pub enum ApplicationToTransport {
     /// connect to a remote endpoint
     Connect(ConnectionId),
     /// send data to a connection handle
-    Send(ConnectionId, Vec<u8>),
+    Send(SendRequest),
     /// socket must reply `Disconnected`
     Disconnect(ConnectionId),
     /// socket must reply `Disconnected` for each connection
     Unbind(BindId),
+}
+
+/// Only the core can create one, apps get it from `AppCtx::send_event`
+#[derive(Debug)]
+pub struct SendRequest {
+    pub(crate) conn: ConnectionId,
+    pub(crate) data: Vec<u8>,
+}
+
+impl SendRequest {
+    pub fn conn(&self) -> ConnectionId {
+        self.conn
+    }
+
+    pub fn data(&self) -> &[u8] {
+        &self.data
+    }
 }
 
 #[derive(Debug)]

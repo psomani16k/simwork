@@ -1,13 +1,13 @@
 //! Sends a short fixed message at once and then after every `delay`. Works on TCP and UDP.
+//! A message that doesn't fit the send buffer is skipped.
 
 use simwork_core::{
     application::{events::ApplicationErr, interface::ApplicationImpl},
     context::{application::AppCtx, bind::BindId, callback::CallbackId, connection::ConnectionId},
-    transport::events::ApplicationToTransport,
 };
-use simwork_util::{address::Endpoint, duration::Duration, size::Size};
+use simwork_util::{address::Endpoint, duration::Duration};
 
-use crate::common::{Client, Output, Timer, to_transport};
+use crate::common::{Client, Output, Timer, send_whole};
 
 const MESSAGE: &[u8] = b"Hello! Are you alive?";
 
@@ -32,10 +32,9 @@ impl HeartBeatSendApplication {
         let Some(conn) = self.client.conn() else {
             return vec![];
         };
-        vec![
-            to_transport(ApplicationToTransport::Send(conn, MESSAGE.to_vec())),
-            self.timer.start(ctx, self.delay),
-        ]
+        let beat = send_whole(ctx, conn, MESSAGE.to_vec());
+        let timer = self.timer.start(ctx, self.delay);
+        beat.into_iter().chain([timer]).collect()
     }
 }
 
@@ -78,13 +77,8 @@ impl ApplicationImpl for HeartBeatSendApplication {
         self.client.on_disconnected(conn)
     }
 
-    fn on_sendable(
-        &mut self,
-        _ctx: &mut AppCtx,
-        _conn: ConnectionId,
-        _buf: &mut [u8],
-    ) -> (Duration, Size) {
-        (Duration::ZERO, Size::ZERO)
+    fn on_sendable(&mut self, _ctx: &mut AppCtx, _conn: ConnectionId) -> Vec<Output> {
+        vec![]
     }
 
     fn on_receive(
@@ -130,6 +124,20 @@ mod tests {
             assert_eq!(sent(&outputs), MESSAGE);
             outputs = app.on_callback(&mut h.ctx(), timer);
         }
+    }
+
+    #[test]
+    fn skips_a_beat_that_does_not_fit() {
+        let mut h = Harness::new();
+        let mut app = HeartBeatSendApplication::new(UDP, Duration::sec(1));
+        let (_, conn) = h.connect(&mut app.client, UDP);
+        h.set_space(conn, 5);
+        let outputs = app.on_connected(&mut h.ctx(), conn);
+        assert_eq!(outputs.len(), 1);
+        let (_, timer) = callback(&outputs);
+        h.set_space(conn, 100);
+        assert!(app.on_sendable(&mut h.ctx(), conn).is_empty());
+        assert_eq!(sent(&app.on_callback(&mut h.ctx(), timer)), MESSAGE);
     }
 
     #[test]

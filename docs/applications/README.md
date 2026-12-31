@@ -83,12 +83,13 @@ yet. That waits for the observability work.
 
 `common.rs` holds what the apps share. It is private to the crate.
 
-| Type         | Used by                                  | Does                                                       |
-| ------------ | ---------------------------------------- | ---------------------------------------------------------- |
-| `Server`     | the servers                              | bind, listen, stop                                         |
-| `Client`     | the clients                              | bind, connect, stop, and recognise its own connection      |
-| `Timer`      | clients that wait                        | one callback at a time: start, recognise, cancel           |
-| `ZeroSender` | constant rate, on/off, both request apps | messages of zeros; can send a refused one later, in pieces |
+| Type         | Used by                                      | Does                                                       |
+| ------------ | -------------------------------------------- | ---------------------------------------------------------- |
+| `Server`     | the servers                                  | bind, listen, stop                                         |
+| `Client`     | the clients                                  | bind, connect, stop, and recognise its own connection      |
+| `Timer`      | clients that wait                            | one callback at a time: start, recognise, cancel           |
+| `ZeroSender` | both request apps                            | messages of zeros; sends what doesn't fit later, in pieces |
+| `send_whole` | heartbeat, ping, bulk, constant rate, on/off | sends a message if all of it fits, otherwise nothing       |
 
 Replies can arrive after an app has moved on, such as `Connected` after `Stop`. `Server`, `Client` and `Timer` compare the
 id in each reply with the one they are waiting for, and the app ignores the rest.

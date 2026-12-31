@@ -6,13 +6,10 @@
 use std::collections::HashMap;
 
 use simwork_core::{
-    application::{
-        events::{ApplicationErr, ConnectionErr},
-        interface::ApplicationImpl,
-    },
+    application::{events::ApplicationErr, interface::ApplicationImpl},
     context::{application::AppCtx, bind::BindId, callback::CallbackId, connection::ConnectionId},
 };
-use simwork_util::{address::Endpoint, duration::Duration, size::Size};
+use simwork_util::{address::Endpoint, size::Size};
 
 use crate::common::{Output, Server, ZeroSender, whole_bytes};
 
@@ -76,20 +73,14 @@ impl ApplicationImpl for RequestServerApplication {
         vec![]
     }
 
-    fn on_sendable(
-        &mut self,
-        _ctx: &mut AppCtx,
-        conn: ConnectionId,
-        buf: &mut [u8],
-    ) -> (Duration, Size) {
-        let filled = match self.connections.get_mut(&conn) {
-            Some(exchange) if self.server.is_running() => exchange.responses.fill(buf),
-            _ => Size::ZERO,
-        };
-        (Duration::ZERO, filled)
+    fn on_sendable(&mut self, ctx: &mut AppCtx, conn: ConnectionId) -> Vec<Output> {
+        match self.connections.get_mut(&conn) {
+            Some(exchange) if self.server.is_running() => exchange.responses.flush(ctx, conn),
+            _ => vec![],
+        }
     }
 
-    fn on_receive(&mut self, _ctx: &mut AppCtx, conn: ConnectionId, data: Vec<u8>) -> Vec<Output> {
+    fn on_receive(&mut self, ctx: &mut AppCtx, conn: ConnectionId, data: Vec<u8>) -> Vec<Output> {
         if !self.server.is_running() {
             return vec![];
         }
@@ -100,7 +91,7 @@ impl ApplicationImpl for RequestServerApplication {
         let mut output = vec![];
         while exchange.received >= self.request {
             exchange.received -= self.request;
-            output.push(exchange.responses.send(conn));
+            output.extend(exchange.responses.send(ctx, conn));
         }
         output
     }
@@ -116,11 +107,6 @@ impl ApplicationImpl for RequestServerApplication {
     }
 
     fn on_error(&mut self, _ctx: &mut AppCtx, err: ApplicationErr) -> Vec<Output> {
-        if let ApplicationErr::Connection(conn, ConnectionErr::NoBufferSpace) = &err
-            && let Some(exchange) = self.connections.get_mut(conn)
-        {
-            exchange.responses.on_refused();
-        }
         self.server.on_error(err);
         vec![]
     }
@@ -155,18 +141,20 @@ mod tests {
     }
 
     #[test]
-    fn refused_response_goes_out_when_writable() {
+    fn response_larger_than_the_buffer_goes_out_in_parts() {
         let mut h = Harness::new();
         let (mut app, bind) = server(&mut h);
         let conn = h.connection(bind, TCP);
         app.on_accepted(&mut h.ctx(), conn);
-        app.on_receive(&mut h.ctx(), conn, vec![0; 10]);
-        let err = ApplicationErr::Connection(conn, ConnectionErr::NoBufferSpace);
-        app.on_error(&mut h.ctx(), err);
-        for bytes in [400, 100, 0] {
-            let filled = app.on_sendable(&mut h.ctx(), conn, &mut [0; 400]);
-            assert_eq!(filled, (Duration::ZERO, Size::from_bytes(bytes)));
+        h.set_space(conn, 200);
+        let outputs = app.on_receive(&mut h.ctx(), conn, vec![0; 10]);
+        assert_eq!(outs(&outputs), [now(Out::Send(conn, 200))]);
+        for bytes in [200, 100] {
+            h.set_space(conn, 200);
+            let outputs = app.on_sendable(&mut h.ctx(), conn);
+            assert_eq!(outs(&outputs), [now(Out::Send(conn, bytes))]);
         }
+        assert!(app.on_sendable(&mut h.ctx(), conn).is_empty());
     }
 
     #[test]

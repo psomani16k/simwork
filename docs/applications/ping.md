@@ -35,9 +35,8 @@ With 1 ms each way, every round trip was 2 ms, on both protocols.
 
 - **It is not ICMP.** The round trip includes the transport, so on TCP a lost packet shows up as slow pings, not as a missing
   one.
-- **On TCP it relies on getting whole messages back.** If the echo server's send buffer is full, it loses the piece it wanted
-  to send. When TCP has split or joined messages, that piece can end in the middle of one. The numbers are then no longer
-  where the app expects them, and later replies aren't recognised.
+- **A ping that doesn't fit the send buffer is skipped.** It gets no number and isn't counted as lost. The next one still
+  comes at its normal time.
 - **A restart forgets pings that are still open**, but keeps the times it has measured. Numbers continue where they were.
 
 Starting, stopping and errors: [Applications](README.md#start-stop-and-failure).

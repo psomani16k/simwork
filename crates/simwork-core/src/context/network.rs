@@ -1,6 +1,6 @@
 use crate::{context::view::ViewCtx, network::id::NetworkLayerId};
 
-pub(crate) struct NetworkLayerContext {}
+pub struct NetworkLayerContext {}
 
 pub type NetCtx<'a> = ViewCtx<'a, NetworkLayerId>;
 

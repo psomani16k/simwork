@@ -3,7 +3,7 @@
 Callbacks are timers. An impl asks to be called back after some time, and can cancel that before it
 happens.
 
-Describes the working tree on 2026-12-30. Outcomes marked "run" were checked in a scratch copy.
+Describes the working tree on 2026-12-31. Outcomes marked "run" were checked in a scratch copy.
 
 | Mark | Meaning |
 | ---- | ------- |
@@ -12,7 +12,8 @@ Describes the working tree on 2026-12-30. Outcomes marked "run" were checked in 
 
 All paths are under `crates/simwork-core/src/`.
 
-Applications and transports have callbacks. The network, link and physical layers don't yet.
+Applications and transports have callbacks. The network layer has a `Callback` event, but handling it is
+still `todo!()`. The link and physical layers have none.
 
 ## Using them
 

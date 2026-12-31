@@ -1,6 +1,6 @@
 use crate::{context::view::ViewCtx, physical::id::PhysicalLayerId};
 
-pub(crate) struct PhysicalContext {}
+pub struct PhysicalContext {}
 
 pub type PhyCtx<'a> = ViewCtx<'a, PhysicalLayerId>;
 

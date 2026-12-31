@@ -21,8 +21,8 @@ It doesn't read requests, it only counts bytes. Each time a connection has recei
 `response` zeros at once. So it doesn't matter how TCP splits the data, and two requests that arrive together get two
 responses. Every connection has its own count.
 
-A response is sent in one go if it fits the send buffer. If not, the transport refuses it with `NoBufferSpace`, and the app
-sends it in pieces, whenever the transport reports free space with `Writable`.
+A response is sent in one go if it fits the send buffer. If not, the app sends what fits, and the rest in pieces whenever
+`on_sendable` reports free space.
 
 ## Good to know
 

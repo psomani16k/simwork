@@ -17,8 +17,10 @@ becomes one datagram.
 
 ## Good to know
 
-- **It can lose data on TCP.** If the send buffer is full, the transport refuses the data with `NoBufferSpace`, and the app
-  doesn't get it back. The client then finds a gap in the stream. Keep the traffic small enough for the send buffer.
+- **It keeps what doesn't fit.** If the send buffer is full, the data waits in the app and goes out as space becomes free. On
+  TCP nothing is lost or reordered, and on UDP every datagram stays whole.
+- **What waits has no limit.** If data arrives faster than it can go back, the app holds more and more of it.
+- **It doesn't echo empty datagrams**, because an app can't send one.
 - **UDP connections add up.** UDP can't say that a client is gone, so each one stays until the server stops.
 
 Starting, stopping and errors: [Applications](README.md#start-stop-and-failure).

@@ -1,6 +1,6 @@
 use crate::{context::view::ViewCtx, link::id::LinkLayerId};
 
-pub(crate) struct LinkLayerContext {}
+pub struct LinkLayerContext {}
 
 pub type LinkCtx<'a> = ViewCtx<'a, LinkLayerId>;
 

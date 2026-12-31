@@ -9,7 +9,7 @@ use simwork_core::{
         application::AppCtx,
         bind::{BindId, BindMetadata, BindState},
         callback::CallbackId,
-        connection::{ConnectionId, ConnectionMetadata},
+        connection::{ConnectionBuffer, ConnectionId, ConnectionMetadata},
         sim::SimCtx,
     },
     transport::{events::ApplicationToTransport, id::TransportLayerId},
@@ -17,6 +17,7 @@ use simwork_core::{
 use simwork_util::{
     address::{Endpoint, IpAddress, Ipv4Address, Port},
     duration::Duration,
+    size::Size,
 };
 use std::collections::HashSet;
 
@@ -50,7 +51,7 @@ pub(crate) fn outs(outputs: &[Output]) -> Vec<(Duration, Out)> {
                     ApplicationToTransport::Bind(id) => Out::Bind(*id),
                     ApplicationToTransport::Listen(id) => Out::Listen(*id),
                     ApplicationToTransport::Connect(id) => Out::Connect(*id),
-                    ApplicationToTransport::Send(id, data) => Out::Send(*id, data.len()),
+                    ApplicationToTransport::Send(send) => Out::Send(send.conn(), send.data().len()),
                     ApplicationToTransport::Disconnect(id) => Out::Disconnect(*id),
                     ApplicationToTransport::Unbind(id) => Out::Unbind(*id),
                 },
@@ -84,8 +85,8 @@ pub(crate) fn callback(outputs: &[Output]) -> (Duration, CallbackId) {
 pub(crate) fn sent(outputs: &[Output]) -> Vec<u8> {
     let mut bytes = Vec::new();
     for (_, output) in outputs {
-        if let ApplicationOutput::ToTransport(ApplicationToTransport::Send(_, data)) = output {
-            bytes.extend_from_slice(data);
+        if let ApplicationOutput::ToTransport(ApplicationToTransport::Send(send)) = output {
+            bytes.extend_from_slice(send.data());
         }
     }
     bytes
@@ -125,6 +126,7 @@ impl Harness {
         bind
     }
 
+    /// With 10,000 bytes of send buffer
     pub(crate) fn connection(&mut self, bind: BindId, remote: Endpoint) -> ConnectionId {
         let id = self.sim.id_generator.next();
         let connection = ConnectionMetadata {
@@ -133,9 +135,20 @@ impl Harness {
             remote,
             bind,
             connected: true,
+            buffer: ConnectionBuffer::Full,
         };
         self.sim.connections.insert(id, connection);
+        self.set_space(id, 10_000);
         id
+    }
+
+    pub(crate) fn set_space(&mut self, conn: ConnectionId, bytes: u32) {
+        let space = Size::from_bytes(bytes);
+        let connection = self.sim.connections.get_mut(&conn).unwrap();
+        connection.buffer = match connection.remote.port() {
+            Port::Tcp(_) => ConnectionBuffer::PartialAccept(space),
+            Port::Udp(_) => ConnectionBuffer::CompleteAccept(space),
+        };
     }
 
     /// Puts `client` in the state it has when `on_connected` is called

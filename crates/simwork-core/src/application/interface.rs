@@ -2,7 +2,7 @@ use crate::{
     application::events::{ApplicationErr, ApplicationOutput},
     context::{application::AppCtx, bind::BindId, callback::CallbackId, connection::ConnectionId},
 };
-use simwork_util::{address::Endpoint, duration::Duration, size::Size};
+use simwork_util::{address::Endpoint, duration::Duration};
 
 pub trait ApplicationImpl {
     fn on_start(&mut self, ctx: &mut AppCtx) -> Vec<(Duration, ApplicationOutput)>;
@@ -41,13 +41,12 @@ pub trait ApplicationImpl {
         conn: ConnectionId,
     ) -> Vec<(Duration, ApplicationOutput)>;
 
-    /// fill `buf` and return how much was written; zero sends nothing
+    /// `conn` has free buffer space; send with `ctx.send_event`
     fn on_sendable(
         &mut self,
         ctx: &mut AppCtx,
         conn: ConnectionId,
-        buf: &mut [u8],
-    ) -> (Duration, Size);
+    ) -> Vec<(Duration, ApplicationOutput)>;
 
     fn on_receive(
         &mut self,

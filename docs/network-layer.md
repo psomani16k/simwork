@@ -1,12 +1,11 @@
 # Network layer
 
 How the network layer is structured, how it talks to its neighbours, and how network protocols talk to
-
 each other.
 
 For the layers above it, start with the [README](README.md).
 
-This is mostly a design: very little of it is written yet. State of the working tree on 2026-12-30.
+This is mostly a design: very little of it is written yet. State of the working tree on 2026-12-31.
 
 | Mark | Meaning               |
 | ---- | --------------------- |
@@ -40,7 +39,7 @@ flowchart TB
 | ------------------- | -------------------------------------- | ------------------------------------------------------------------- |
 | transport → network | `network_id_from_ip_addr(remote)`      | lookup ✅, `ToNetwork` arm ❌                                       |
 | network → transport | `transport_id_from_protocol(protocol)` | lookup ✅, `sim_event` ❌                                           |
-| network → network   | `network_id_from_protocol(protocol)`   | lookup ✅, events ❌                                                |
+| network → network   | `network_id_from_protocol(protocol)`   | lookup ✅, `NetworkToNetwork` is empty ❌                           |
 | network → link      | by MAC                                 | ❌ `Node.links` is a plain set                                      |
 | link → network      | `network_id_from_protocol(protocol)`   | lookup ✅, `LinkLayerOutput::ToNetwork` doesn't carry a protocol ❌ |
 | link → physical     | none                                   | ❌ `LinkLayer` no longer holds its channel or its MAC               |
@@ -147,17 +146,18 @@ If the table already has the address, IPv4 sends straight to the link.
 - IPv4 holds the waiting packets, not ARP.
 - Several packets for one address send a single `Resolve`.
 - If the node has no ARP, the wrapper answers `ResolveFailed`.
-- ARP needs timers to retry, so the network layer needs callbacks. `NetworkToSelf` is empty today.
+- ARP needs timers to retry, so the network layer needs callbacks. `NetworkToSelf::Callback` exists, but
+  handling it is `todo!()`.
 - IPv6 doesn't use ARP. It finds neighbours itself and writes to the same table.
 
 ## Order of work
 
 1. **Structure:** `node_id` in the network and link wrappers ✅, `sim_event` in all three wrappers,
    links by MAC in `Node`, a protocol on `LinkLayerOutput::ToNetwork`, `protocol()` on
-   `NetworkLayerImpl`.
+   `NetworkLayerImpl` ✅.
 2. **Transport and network:** interfaces and routes, `local` on `Send`, `handle_event_from_node`, and
    `local` in both `new_connection`s.
-3. **Network layer callbacks.**
+3. **Network layer callbacks:** the event ✅, handling it, and cancelling.
 4. **`NetworkToNetwork`**, then ARP itself.
 
 Steps 2 and 3 only depend on step 1, so they can go in either order. `DemuxNode` in `simwork-network` is

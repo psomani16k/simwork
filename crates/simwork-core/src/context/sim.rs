@@ -1,4 +1,4 @@
-use simwork_util::{address::Endpoint, id::Id};
+use simwork_util::{address::Endpoint, id::Id, size::Size};
 use std::collections::{HashMap, HashSet};
 
 use simwork_util::{duration::Duration, id::IdGenerator, time::SimTime};
@@ -9,7 +9,7 @@ use crate::{
         application::ApplicationLayerContext,
         bind::{BindId, BindMetadata, BindState},
         callback::CallbackId,
-        connection::{ConnectionId, ConnectionMetadata},
+        connection::{ConnectionBuffer, ConnectionId, ConnectionMetadata},
         link::LinkLayerContext,
         network::NetworkLayerContext,
         node::{Node, NodeId},
@@ -200,5 +200,29 @@ impl SimCtx {
     pub fn transport_for_conn(&self, conn: ConnectionId) -> Option<TransportLayerId> {
         let bind = self.connections.get(&conn).map(|md| md.bind)?;
         self.transport_for_bind(bind)
+    }
+
+    pub fn add_buffer_size(&mut self, conn: ConnectionId, size: Size, accept_partial: bool) {
+        let md = self
+            .connections
+            .get_mut(&conn)
+            .expect("Sendable on a connection that is already forgotten");
+        let new_size = match (&md.buffer, accept_partial) {
+            (ConnectionBuffer::Full, true) => ConnectionBuffer::PartialAccept(size),
+            (ConnectionBuffer::Full, false) => ConnectionBuffer::CompleteAccept(size),
+            (ConnectionBuffer::PartialAccept(old), true) => {
+                ConnectionBuffer::PartialAccept(*old + size)
+            }
+            (ConnectionBuffer::CompleteAccept(old), false) => {
+                ConnectionBuffer::CompleteAccept(*old + size)
+            }
+            (ConnectionBuffer::PartialAccept(_), false) => {
+                panic!("Tried to add non-partial size to partial connection buffer")
+            }
+            (ConnectionBuffer::CompleteAccept(_), true) => {
+                panic!("Tried to add partial size to non-partial connection buffer")
+            }
+        };
+        md.buffer = new_size;
     }
 }

@@ -4,10 +4,7 @@
 //! Meant for TCP. UDP loses messages and limits their size, and then this waits forever.
 
 use simwork_core::{
-    application::{
-        events::{ApplicationErr, ConnectionErr},
-        interface::ApplicationImpl,
-    },
+    application::{events::ApplicationErr, interface::ApplicationImpl},
     context::{application::AppCtx, bind::BindId, callback::CallbackId, connection::ConnectionId},
 };
 use simwork_util::{address::Endpoint, duration::Duration, size::Size, time::SimTime};
@@ -61,7 +58,7 @@ impl RequestClientApplication {
         };
         self.sent_at = ctx.now();
         self.received = 0;
-        vec![self.requests.send(conn)]
+        self.requests.send(ctx, conn)
     }
 }
 
@@ -106,16 +103,11 @@ impl ApplicationImpl for RequestClientApplication {
         self.client.on_disconnected(conn)
     }
 
-    fn on_sendable(
-        &mut self,
-        _ctx: &mut AppCtx,
-        conn: ConnectionId,
-        buf: &mut [u8],
-    ) -> (Duration, Size) {
+    fn on_sendable(&mut self, ctx: &mut AppCtx, conn: ConnectionId) -> Vec<Output> {
         if !self.client.is_current(conn) {
-            return (Duration::ZERO, Size::ZERO);
+            return vec![];
         }
-        (Duration::ZERO, self.requests.fill(buf))
+        self.requests.flush(ctx, conn)
     }
 
     fn on_receive(&mut self, ctx: &mut AppCtx, conn: ConnectionId, data: Vec<u8>) -> Vec<Output> {
@@ -145,11 +137,6 @@ impl ApplicationImpl for RequestClientApplication {
     }
 
     fn on_error(&mut self, _ctx: &mut AppCtx, err: ApplicationErr) -> Vec<Output> {
-        if let ApplicationErr::Connection(conn, ConnectionErr::NoBufferSpace) = &err
-            && self.client.is_current(*conn)
-        {
-            self.requests.on_refused();
-        }
         self.client.on_error(err);
         vec![]
     }
@@ -190,13 +177,15 @@ mod tests {
     }
 
     #[test]
-    fn refused_request_goes_out_when_writable() {
+    fn request_waits_for_buffer_space() {
         let mut h = Harness::new();
         let (mut app, _, conn) = client(&mut h);
-        let err = ApplicationErr::Connection(conn, ConnectionErr::NoBufferSpace);
-        app.on_error(&mut h.ctx(), err);
-        let filled = app.on_sendable(&mut h.ctx(), conn, &mut [0; 400]);
-        assert_eq!(filled, (Duration::ZERO, Size::from_bytes(10)));
+        let (_, timer) = callback(&app.on_receive(&mut h.ctx(), conn, vec![0; 500]));
+        h.set_space(conn, 0);
+        assert!(app.on_callback(&mut h.ctx(), timer).is_empty());
+        h.set_space(conn, 400);
+        let outputs = app.on_sendable(&mut h.ctx(), conn);
+        assert_eq!(outs(&outputs), [now(Out::Send(conn, 10))]);
     }
 
     #[test]

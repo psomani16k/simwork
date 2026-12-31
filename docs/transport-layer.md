@@ -3,7 +3,7 @@
 What `TransportLayer` does with each event, what a `TransportLayerImpl` has to do, and how replies find
 their application.
 
-Describes the working tree on 2026-12-30. Outcomes marked "run" were checked in a scratch copy, the rest is
+Describes the working tree on 2026-12-31. Outcomes marked "run" were checked in a scratch copy, the rest is
 traced from the source.
 
 | Mark | Meaning |
@@ -21,7 +21,7 @@ Each `TransportLayer` is one protocol, TCP or UDP, on one node. It serves every 
 ```mermaid
 flowchart TB
     Apps[ApplicationLayer] -->|Bind, Listen, Connect, Send, Disconnect, Unbind| TL[TransportLayer]
-    TL -->|Bound, Connected, Accepted, Received, Writable, Disconnected, Error| Apps
+    TL -->|Bound, Connected, Accepted, Received, Sendable, Disconnected, Error| Apps
     TL -.->|TransportToNetwork ❌| Net[NetworkLayer]
     Net -.->|NetworkToTransport ❌| TL
     TL -->|Callback| TL
@@ -48,45 +48,49 @@ The two asserts catch requests that were valid when the app returned them but ar
 
 ## Outputs going out
 
-| Output                 | State change                   | Goes to                         |
-| ---------------------- | ------------------------------ | ------------------------------- |
-| `Bound(bind, ep)`      | done earlier, on `Bind`        | the bind's application          |
-| `Connected(conn)`      | connection marked connected    | the connection's application    |
-| `Accepted(conn)`       | connection marked connected    | the connection's application    |
-| `Received(conn, data)` |                                | the connection's application    |
-| `Writable(conn, size)` |                                | the connection's application    |
-| `Disconnected(conn)`   | connection marked disconnected | the connection's application    |
-| `Error(err)`           |                                | depends on the error, see below |
-| `Callback(id)`         | callback registered            | this layer                      |
-| `ToNetwork(..)`        |                                | ❌ `todo!()`                    |
+| Output                              | State change                                 | Goes to                         |
+| ----------------------------------- | -------------------------------------------- | ------------------------------- |
+| `Bound(bind, ep)`                   | done earlier, on `Bind`                      | the bind's application          |
+| `Connected(conn)`                   | connection marked connected                  | the connection's application    |
+| `Accepted(conn)`                    | connection marked connected                  | the connection's application    |
+| `Received(conn, data)`              |                                              | the connection's application    |
+| `Sendable { conn, freed, partial }` | `freed` added to the connection's free space | the connection's application    |
+| `Disconnected(conn)`                | connection marked disconnected               | the connection's application    |
+| `Error(err)`                        |                                              | depends on the error, see below |
+| `Callback(id)`                      | callback registered                          | this layer                      |
+| `ToNetwork(..)`                     |                                              | ❌ `todo!()`                    |
 
 The application is found through the bind. An output about a connection that was already forgotten panics,
 since there is no one left to send it to.
 
 State changes when the impl returns the output, not when the app hears about it. With a delay on
-`Connected`, `is_connected` is true before `on_connected` runs.
+`Connected`, `is_connected` is true before `on_connected` runs. With a delay on `Sendable`, the app can
+use the space before `on_sendable` runs.
 
 ## What an impl must do
 
-| Method        | Must                                                                                         |
-| ------------- | -------------------------------------------------------------------------------------------- |
-| `protocol`    | return the protocol it implements                                                            |
-| `bind`        | choose the endpoint: resolve port 0, reject a taken one; keep nothing on `Err`               |
-| `listen`      | remember that the bind is listening; decide what a second `Listen` does                      |
-| `connect`     | later return `Connected(conn)`, or an error; the connection already exists                   |
-| `send`        | send the data, or ignore it if the connection is gone                                        |
-| `disconnect`  | later return `Disconnected(conn)`                                                            |
-| `unbind`      | forget the bind and return `Disconnected` for each of its open connections                   |
-| `on_receive`  | match the packet to a connection; for a new one, call `new_connection` and return `Accepted` |
-| `on_callback` | ignore ids it doesn't know                                                                   |
+| Method        | Must                                                                                                                    |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `protocol`    | return the protocol it implements                                                                                       |
+| `bind`        | choose the endpoint: resolve port 0, reject a taken one; keep nothing on `Err`                                          |
+| `listen`      | remember that the bind is listening; decide what a second `Listen` does                                                 |
+| `connect`     | later return `Connected(conn)` and the first `Sendable`, or an error; the connection already exists                     |
+| `send`        | take all of the data, or ignore it if the connection is gone; return `Sendable` once space is free again                |
+| `disconnect`  | later return `Disconnected(conn)`                                                                                       |
+| `unbind`      | forget the bind and return `Disconnected` for each of its open connections                                              |
+| `on_receive`  | match the packet to a connection; for a new one, call `new_connection`, then return `Accepted` and the first `Sendable` |
+| `on_callback` | ignore ids it doesn't know                                                                                              |
 
-Three rules matter most:
+Four rules matter most:
 
 - **`Disconnected` exactly once per connection.** It must also be the last output for that connection. With
   none, the connection and its bind are never removed. With two, `forget_conn` panics (run).
 - **Ignore requests for unknown connections.** An app's `Send` or `Disconnect` may already be queued when the
   other side closes. The impl still receives it (run).
 - **Check your own state before `ConnectionLookup`.** It panics for a connection that has been forgotten.
+- **Without `Sendable`, the app can't send.** A connection starts with no free space. Return the
+  whole buffer once it is connected, and then whatever is freed. Never change `partial` on a connection.
+  See [Send lifecycle](send-lifecycle.md#for-transports).
 
 ## Errors
 

@@ -29,9 +29,10 @@ The first message goes out as soon as it is connected. The time between two mess
 - **It doesn't slow down.** If the link is slower than the rate, queues fill up and packets are dropped. That is usually the
   point.
 - **UDP limits the message size.** Over IPv4 at most 65507 bytes fit. Anything larger than the path allows should get
-  `MessageTooBig` from the transport, and the app keeps trying.
-- **On TCP it isn't constant.** TCP sends when it can, and a message that doesn't fit into the send buffer is dropped, not
-  sent later.
+  `MessageTooBig` from the transport, and the app keeps trying. A message larger than the whole send buffer is never sent,
+  and nothing reports it.
+- **On TCP it isn't constant.** TCP sends when it can, and a message that doesn't fit the send buffer is skipped, not sent
+  later.
 
 For traffic with pauses, see [`OnOffSendApplication`](on-off-send.md).
 

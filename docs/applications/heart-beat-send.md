@@ -19,6 +19,6 @@ always `Hello! Are you alive?`, 21 bytes.
 ## Good to know
 
 - **It doesn't look at answers.** To find out whether the other side replies, use [`PingApplication`](ping.md).
-- **A message that is refused is skipped.** The next one still comes at its normal time.
+- **A message that doesn't fit the send buffer is skipped.** The next one still comes at its normal time.
 
 Starting, stopping and errors: [Applications](README.md#start-stop-and-failure).

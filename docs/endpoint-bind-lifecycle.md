@@ -4,7 +4,7 @@ How an application binds an endpoint and gives it up again: what happens on each
 state changes. Listening comes after, see [Listen lifecycle](endpoint-listen-lifecycle.md)
 and [Connection lifecycle](connection-lifecycle.md). The overview is in [README](README.md).
 
-Describes the working tree on 2026-12-30. The outcomes marked "run" were checked by running them in a
+Describes the working tree on 2026-12-31. The outcomes marked "run" were checked by running them in a
 scratch copy with test impls. The rest is traced from the source.
 
 | Mark | Meaning |

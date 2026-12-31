@@ -2,7 +2,7 @@
 
 How the simulation runs: the event loop, the order events are handled in, simulated time, and ids.
 
-Describes the working tree on 2026-12-30. All paths are under `crates/simwork-core/src/`.
+Describes the working tree on 2026-12-31. All paths are under `crates/simwork-core/src/`.
 
 ## The parts
 
@@ -84,7 +84,7 @@ that it can be cancelled later.
 The queue sorts by timestamp, then by `EventId` (`event_queue.rs`). Ids come from one counter, so events
 at the same instant are handled in the order they were created. Two things follow:
 
-- **Outputs keep their order.** An impl that returns `Connected` and then `Writable`, both without delay,
+- **Outputs keep their order.** An impl that returns `Connected` and then `Sendable`, both without delay,
   has them delivered that way.
 - **Runs repeat exactly**, as long as the impls are deterministic. Watch out for iterating over a
   `HashMap` or `HashSet` in an impl: the order changes between runs.

@@ -1,16 +1,16 @@
 //! Sends a numbered message at once and then after every `delay`, and measures how long each takes
 //! to come back. Needs an `EchoServerApplication` at the remote. Works on TCP and UDP.
+//! A ping that doesn't fit the send buffer is skipped and isn't counted as lost.
 
 use std::collections::HashMap;
 
 use simwork_core::{
     application::{events::ApplicationErr, interface::ApplicationImpl},
     context::{application::AppCtx, bind::BindId, callback::CallbackId, connection::ConnectionId},
-    transport::events::ApplicationToTransport,
 };
 use simwork_util::{address::Endpoint, duration::Duration, size::Size, time::SimTime};
 
-use crate::common::{Client, Output, Timer, to_transport, whole_bytes};
+use crate::common::{Client, Output, Timer, send_whole, whole_bytes};
 
 const SEQUENCE_BYTES: usize = 8;
 
@@ -54,12 +54,13 @@ impl PingApplication {
         };
         let mut data = vec![0u8; self.message];
         data[..SEQUENCE_BYTES].copy_from_slice(&self.next_sequence.to_be_bytes());
-        self.waiting.insert(self.next_sequence, ctx.now());
-        self.next_sequence += 1;
-        vec![
-            to_transport(ApplicationToTransport::Send(conn, data)),
-            self.timer.start(ctx, self.delay),
-        ]
+        let ping = send_whole(ctx, conn, data);
+        if ping.is_some() {
+            self.waiting.insert(self.next_sequence, ctx.now());
+            self.next_sequence += 1;
+        }
+        let timer = self.timer.start(ctx, self.delay);
+        ping.into_iter().chain([timer]).collect()
     }
 }
 
@@ -104,13 +105,8 @@ impl ApplicationImpl for PingApplication {
         self.client.on_disconnected(conn)
     }
 
-    fn on_sendable(
-        &mut self,
-        _ctx: &mut AppCtx,
-        _conn: ConnectionId,
-        _buf: &mut [u8],
-    ) -> (Duration, Size) {
-        (Duration::ZERO, Size::ZERO)
+    fn on_sendable(&mut self, _ctx: &mut AppCtx, _conn: ConnectionId) -> Vec<Output> {
+        vec![]
     }
 
     fn on_receive(&mut self, ctx: &mut AppCtx, conn: ConnectionId, data: Vec<u8>) -> Vec<Output> {
@@ -191,6 +187,21 @@ mod tests {
             app.on_receive(&mut h.ctx(), conn, part.to_vec());
             assert_eq!(app.round_trips.len(), complete);
         }
+    }
+
+    #[test]
+    fn skipped_ping_is_not_waited_for() {
+        let mut h = Harness::new();
+        let (mut app, conn, first) = ping(&mut h, 20);
+        let (_, timer) = callback(&first);
+        h.set_space(conn, 19);
+        let skipped = app.on_callback(&mut h.ctx(), timer);
+        assert!(sent(&skipped).is_empty());
+        assert_eq!(app.waiting.len(), 1);
+        let (_, timer) = callback(&skipped);
+        h.set_space(conn, 20);
+        let second = app.on_callback(&mut h.ctx(), timer);
+        assert_eq!(sent(&second)[..SEQUENCE_BYTES], 1u64.to_be_bytes());
     }
 
     #[test]

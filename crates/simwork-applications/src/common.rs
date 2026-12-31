@@ -242,7 +242,16 @@ impl Timer {
     }
 }
 
-/// Sends messages of zeros on one connection. What the transport refuses waits for `Writable`
+/// Sends all of `data` now, or nothing if it doesn't fit the send buffer
+pub(crate) fn send_whole(ctx: &mut AppCtx, conn: ConnectionId, data: Vec<u8>) -> Option<Output> {
+    if ctx.sendable_space(conn).as_bytes() < data.len() as u64 {
+        return None;
+    }
+    ctx.send_event(conn, &mut data.into(), Duration::ZERO)
+}
+
+/// Sends messages of zeros on one connection. What doesn't fit the send buffer waits for
+/// `on_sendable`
 pub(crate) struct ZeroSender {
     message: u64,
     unsent: u64,
@@ -253,26 +262,34 @@ impl ZeroSender {
         Self { message, unsent: 0 }
     }
 
-    pub(crate) fn send(&self, conn: ConnectionId) -> Output {
-        let data = vec![0u8; self.message as usize];
-        to_transport(ApplicationToTransport::Send(conn, data))
-    }
-
     /// Forgets what an earlier connection didn't send
     pub(crate) fn clear(&mut self) {
         self.unsent = 0;
     }
 
-    /// For `NoBufferSpace`, which takes nothing of the message
-    pub(crate) fn on_refused(&mut self) {
+    /// Adds one message and sends what fits
+    pub(crate) fn send(&mut self, ctx: &mut AppCtx, conn: ConnectionId) -> Vec<Output> {
         self.unsent += self.message;
+        self.flush(ctx, conn)
     }
 
-    /// For `on_sendable`; `buf` is already zeroed
-    pub(crate) fn fill(&mut self, buf: &[u8]) -> Size {
-        let filled = self.unsent.min(buf.len() as u64);
-        self.unsent -= filled;
-        Size::from_bits(filled * 8)
+    /// Sends what fits of the unsent messages, each on its own
+    pub(crate) fn flush(&mut self, ctx: &mut AppCtx, conn: ConnectionId) -> Vec<Output> {
+        let mut outputs = vec![];
+        while self.unsent > 0 {
+            let rest = match self.unsent % self.message {
+                0 => self.message,
+                rest => rest,
+            };
+            let len = rest.min(ctx.sendable_space(conn).as_bytes());
+            let mut data = vec![0u8; len as usize].into();
+            let Some(output) = ctx.send_event(conn, &mut data, Duration::ZERO) else {
+                break;
+            };
+            self.unsent -= len;
+            outputs.push(output);
+        }
+        outputs
     }
 }
 
@@ -457,13 +474,46 @@ mod tests {
     }
 
     #[test]
-    fn refused_messages_are_written_piece_by_piece() {
+    fn unsent_messages_go_out_piece_by_piece() {
+        let mut h = Harness::new();
+        let mut client = Client::new(TCP);
+        let (_, conn) = h.connect(&mut client, TCP);
         let mut messages = ZeroSender::new(100);
-        assert_eq!(messages.fill(&[0; 60]), Size::ZERO);
-        messages.on_refused();
-        assert_eq!(messages.fill(&[0; 60]), Size::from_bytes(60));
-        assert_eq!(messages.fill(&[0; 60]), Size::from_bytes(40));
-        assert_eq!(messages.fill(&[0; 60]), Size::ZERO);
+        h.set_space(conn, 60);
+        let mut sizes = vec![outs(&messages.send(&mut h.ctx(), conn))];
+        sizes.push(outs(&messages.send(&mut h.ctx(), conn)));
+        for space in [30, 60, 60] {
+            h.set_space(conn, space);
+            sizes.push(outs(&messages.flush(&mut h.ctx(), conn)));
+        }
+        let send = |bytes| now(Out::Send(conn, bytes));
+        assert_eq!(
+            sizes,
+            [
+                vec![send(60)],
+                vec![],
+                vec![send(30)],
+                // never two messages in one
+                vec![send(10), send(50)],
+                vec![send(50)],
+            ]
+        );
+        h.set_space(conn, 60);
+        assert!(messages.flush(&mut h.ctx(), conn).is_empty());
+    }
+
+    #[test]
+    fn whole_message_is_never_cut() {
+        for remote in [TCP, UDP] {
+            let mut h = Harness::new();
+            let mut client = Client::new(remote);
+            let (_, conn) = h.connect(&mut client, remote);
+            h.set_space(conn, 9);
+            assert!(send_whole(&mut h.ctx(), conn, vec![0; 10]).is_none());
+            assert_eq!(h.ctx().sendable_space(conn), Size::from_bytes(9));
+            assert!(send_whole(&mut h.ctx(), conn, vec![0; 9]).is_some());
+            assert_eq!(h.ctx().sendable_space(conn), Size::ZERO);
+        }
     }
 
     #[test]

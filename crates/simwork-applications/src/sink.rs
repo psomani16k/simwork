@@ -4,7 +4,7 @@ use simwork_core::{
     application::{events::ApplicationErr, interface::ApplicationImpl},
     context::{application::AppCtx, bind::BindId, callback::CallbackId, connection::ConnectionId},
 };
-use simwork_util::{address::Endpoint, duration::Duration, size::Size};
+use simwork_util::{address::Endpoint, size::Size};
 
 use crate::common::{Output, Server};
 
@@ -51,13 +51,8 @@ impl ApplicationImpl for SinkApplication {
         vec![]
     }
 
-    fn on_sendable(
-        &mut self,
-        _ctx: &mut AppCtx,
-        _conn: ConnectionId,
-        _buf: &mut [u8],
-    ) -> (Duration, Size) {
-        (Duration::ZERO, Size::ZERO)
+    fn on_sendable(&mut self, _ctx: &mut AppCtx, _conn: ConnectionId) -> Vec<Output> {
+        vec![]
     }
 
     fn on_receive(&mut self, _ctx: &mut AppCtx, _conn: ConnectionId, data: Vec<u8>) -> Vec<Output> {

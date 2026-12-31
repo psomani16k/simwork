@@ -4,7 +4,7 @@
 shared state, and one wrapper per network layer. The protocols themselves (TCP, IPv4, Ethernet and so on)
 live in other crates and plug in through traits.
 
-These docs are for people working inside the crate. They describe the working tree on 2026-12-30. All
+These docs are for people working inside the crate. They describe the working tree on 2026-12-31. All
 paths are under `crates/simwork-core/src/`.
 
 ## Layers
@@ -46,7 +46,8 @@ sequenceDiagram
     Note over Sim: move the clock to its timestamp
     Sim->>AL: handle_event
     AL->>App: on_connected(ctx, conn)
-    App-->>AL: [(delay, Send(conn, data))]
+    Note over App: ctx.send_event(conn, data, delay)
+    App-->>AL: [(delay, Send(request))]
     Note over AL: check conn, find its transport
     AL-->>Sim: [Event for the transport]
     Sim->>Q: push
@@ -64,7 +65,7 @@ Layers never call each other. Everything between them goes through the queue, ev
   immediately instead of getting a wrong simulation.
 - **Normal races don't.** An app may use a connection that has just closed. It gets an error back.
 - **Wrappers own the shared state.** Impls create binds and connections, and only the wrappers change
-  their state after that.
+  their state after that. The one exception is `ctx.send_event`, which uses up buffer space right away.
 - **Apps don't know the protocol.** UDP uses the same `Listen`, `Connect`, `Accepted`, `Send` flow as TCP.
 - **Protocol choices stay in the impl.** A second `Listen` on one bind, for example, is up to the
   transport impl.
@@ -79,7 +80,8 @@ Layers never call each other. Everything between them goes through the queue, ev
 | [Transport layer](transport-layer.md)            | the wrapper, and what a transport must do      |
 | [Bind lifecycle](endpoint-bind-lifecycle.md)     | `Bind` and `Unbind`                            |
 | [Listen lifecycle](endpoint-listen-lifecycle.md) | `Listen`                                       |
-| [Connection lifecycle](connection-lifecycle.md)  | connect, accept, send, receive, disconnect     |
+| [Connection lifecycle](connection-lifecycle.md)  | connect, accept, receive, disconnect           |
+| [Send lifecycle](send-lifecycle.md)              | sending, and the free space in the send buffer |
 | [Callback lifecycle](callback-lifecycle.md)      | timers: schedule, fire, cancel                 |
 | [Network layer](network-layer.md)                | design for the network layer, mostly not built |
 | [Packets](packets.md)                            | `simwork-packet`: building and reading packets |

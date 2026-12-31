@@ -9,7 +9,7 @@ use crate::{
     },
     context::{node::NodeId, sim::SimCtx},
     event::{Event, EventType},
-    transport::events::{ApplicationToTransport, TransportLayerEvent},
+    transport::events::{ApplicationToTransport, SendRequest, TransportLayerEvent},
 };
 use simwork_util::{duration::Duration, time::SimTime};
 
@@ -49,10 +49,8 @@ impl ApplicationLayer {
         match data {
             ApplicationToSelf::Callback(id) => {
                 ctx.forget_callback(id);
-                self
-                    .layer_impl
-                    .on_callback(&mut ctx.view(self.id), id)
-            },
+                self.layer_impl.on_callback(&mut ctx.view(self.id), id)
+            }
             ApplicationToSelf::Error(e) => self.layer_impl.on_error(&mut ctx.view(self.id), e),
         }
     }
@@ -98,22 +96,8 @@ impl ApplicationLayer {
             TransportToApplication::Error(err) => {
                 self.layer_impl.on_error(&mut ctx.view(self.id), err)
             }
-            TransportToApplication::Writable(handle, available) => {
-                let mut data: Vec<u8> = vec![0u8; available.as_bytes() as usize];
-                let (delay, filled) =
-                    self.layer_impl
-                        .on_sendable(&mut ctx.view(self.id), handle, &mut data);
-                if filled.is_zero() {
-                    return vec![];
-                }
-                assert!(
-                    filled <= available,
-                    "on_sendable returned more than the buffer holds"
-                );
-                data.truncate(filled.as_bytes() as usize);
-                let event_data =
-                    ApplicationOutput::ToTransport(ApplicationToTransport::Send(handle, data));
-                vec![(delay, event_data)]
+            TransportToApplication::Sendable { conn, .. } => {
+                self.layer_impl.on_sendable(&mut ctx.view(self.id), conn)
             }
         }
     }
@@ -205,16 +189,16 @@ impl ApplicationLayer {
                         EventType::ToApplication(
                             self.id,
                             ApplicationEvent::FromSelf(ApplicationToSelf::Error(
-                                ApplicationErr::Connection(
-                                    conn,
-                                    ConnectionErr::BadConnection,
-                                ),
+                                ApplicationErr::Connection(conn, ConnectionErr::BadConnection),
                             )),
                         ),
                     )
                 }
             }
-            ApplicationOutput::ToTransport(ApplicationToTransport::Send(conn, data)) => {
+            ApplicationOutput::ToTransport(ApplicationToTransport::Send(SendRequest {
+                conn,
+                data,
+            })) => {
                 // the conn outlives an `Unbind` until it is disconnected
                 let trans_id = ctx
                     .connections
@@ -229,7 +213,7 @@ impl ApplicationLayer {
                             trans,
                             TransportLayerEvent::FromApplication(
                                 self.id,
-                                ApplicationToTransport::Send(conn, data),
+                                ApplicationToTransport::Send(SendRequest { conn, data }),
                             ),
                         ),
                     )
@@ -240,10 +224,7 @@ impl ApplicationLayer {
                         EventType::ToApplication(
                             self.id,
                             ApplicationEvent::FromSelf(ApplicationToSelf::Error(
-                                ApplicationErr::Connection(
-                                    conn,
-                                    ConnectionErr::BadConnection,
-                                ),
+                                ApplicationErr::Connection(conn, ConnectionErr::BadConnection),
                             )),
                         ),
                     )
@@ -270,10 +251,7 @@ impl ApplicationLayer {
                         EventType::ToApplication(
                             self.id,
                             ApplicationEvent::FromSelf(ApplicationToSelf::Error(
-                                ApplicationErr::Connection(
-                                    conn,
-                                    ConnectionErr::BadConnection,
-                                ),
+                                ApplicationErr::Connection(conn, ConnectionErr::BadConnection),
                             )),
                         ),
                     )

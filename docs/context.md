@@ -2,7 +2,7 @@
 
 The state all layers share, what each of them can see of it, and who may change it.
 
-Describes the working tree on 2026-12-30. All paths are under `crates/simwork-core/src/context/`.
+Describes the working tree on 2026-12-31. All paths are under `crates/simwork-core/src/context/`.
 
 ## Overview
 
@@ -56,6 +56,7 @@ Each layer has its own alias: `AppCtx`, `TranCtx`, `NetCtx`, `LinkCtx` and `PhyC
 | `now()`, `next_id()`           | ✅       | ✅        | ✅     |
 | `new_bind(requested)`          | ✅       |           |        |
 | `new_connection(bind, remote)` | ✅       | ✅        |        |
+| `send_event`, `sendable_space` | ✅       |           |        |
 | `BindLookup`                   | ✅       | ✅        |        |
 | `ConnectionLookup`             | ✅       | ✅        |        |
 | `CancelCallback`               | ✅       | ✅        |        |
@@ -110,13 +111,15 @@ events could no longer be delivered.
 | `set_bind_unbound`                            | transport wrapper                                                      |
 | create a connection                           | application impl to connect, transport impl to accept                  |
 | `set_conn_connected`, `set_conn_disconnected` | transport wrapper                                                      |
+| use up buffer space                           | application impl, `send_event`                                         |
+| `add_buffer_size`                             | transport wrapper, on `Sendable`                                       |
 | `forget_conn`                                 | application wrapper, after `on_disconnected`                           |
 | `forget_bind`                                 | `SimCtx` itself, with the last connection                              |
 | `register_callback`, `forget_callback`        | the wrapper that owns the timer                                        |
 | `cancel_callback`                             | any impl, through `CancelCallback`                                     |
 
-These methods check the state they start from and panic if it is wrong. For example, `set_bind_bound`
-only accepts a bind that was never bound.
+Most of these check the state they start from and panic if it is wrong. For example, `set_bind_bound`
+only accepts a bind that was never bound. The buffer space is explained in [Send lifecycle](send-lifecycle.md).
 
 ## Lookups that panic
 

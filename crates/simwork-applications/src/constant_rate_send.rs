@@ -1,6 +1,6 @@
 //! Sends messages of zeros at a constant rate, headers not included, until stopped.
 //!
-//! Meant for UDP. On TCP a message that doesn't fit the send buffer is dropped, not sent later.
+//! Meant for UDP. A message that doesn't fit the send buffer is skipped, not sent later.
 
 use simwork_core::{
     application::{events::ApplicationErr, interface::ApplicationImpl},
@@ -8,12 +8,12 @@ use simwork_core::{
 };
 use simwork_util::{address::Endpoint, bandwidth::Bandwidth, duration::Duration, size::Size};
 
-use crate::common::{Client, Output, Timer, ZeroSender, message_interval, whole_bytes};
+use crate::common::{Client, Output, Timer, message_interval, send_whole, whole_bytes};
 
 pub struct ConstantRateSendApplication {
     client: Client,
     timer: Timer,
-    messages: ZeroSender,
+    message: u64,
     interval: Duration,
 }
 
@@ -24,7 +24,7 @@ impl ConstantRateSendApplication {
         Self {
             client: Client::new(remote),
             timer: Timer::default(),
-            messages: ZeroSender::new(bytes),
+            message: bytes,
             interval: message_interval(bytes, rate),
         }
     }
@@ -33,10 +33,9 @@ impl ConstantRateSendApplication {
         let Some(conn) = self.client.conn() else {
             return vec![];
         };
-        vec![
-            self.messages.send(conn),
-            self.timer.start(ctx, self.interval),
-        ]
+        let message = send_whole(ctx, conn, vec![0; self.message as usize]);
+        let timer = self.timer.start(ctx, self.interval);
+        message.into_iter().chain([timer]).collect()
     }
 }
 
@@ -79,13 +78,8 @@ impl ApplicationImpl for ConstantRateSendApplication {
         self.client.on_disconnected(conn)
     }
 
-    fn on_sendable(
-        &mut self,
-        _ctx: &mut AppCtx,
-        _conn: ConnectionId,
-        _buf: &mut [u8],
-    ) -> (Duration, Size) {
-        (Duration::ZERO, Size::ZERO)
+    fn on_sendable(&mut self, _ctx: &mut AppCtx, _conn: ConnectionId) -> Vec<Output> {
+        vec![]
     }
 
     fn on_receive(

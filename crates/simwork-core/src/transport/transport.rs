@@ -8,8 +8,8 @@ use crate::{
     network::id::NetworkLayerId,
     transport::{
         events::{
-            ApplicationToTransport, NetworkToTransport, TransportLayerEvent, TransportLayerOutput,
-            TransportToSelf,
+            ApplicationToTransport, NetworkToTransport, SendRequest, TransportLayerEvent,
+            TransportLayerOutput, TransportToSelf,
         },
         id::TransportLayerId,
         interface::TransportLayerImpl,
@@ -65,7 +65,9 @@ impl TransportLayer {
                         ctx.set_bind_bound(id, self.id, ep);
                         vec![(
                             Duration::ZERO,
-                            TransportLayerOutput::ToApplication(TransportToApplication::Bound(id, ep)),
+                            TransportLayerOutput::ToApplication(TransportToApplication::Bound(
+                                id, ep,
+                            )),
                         )]
                     }
                     Err(err) => {
@@ -101,7 +103,7 @@ impl TransportLayer {
                 );
                 self.socket_impl.connect(&mut ctx.view(self.id), conn)
             }
-            ApplicationToTransport::Send(conn, data) => {
+            ApplicationToTransport::Send(SendRequest { conn, data }) => {
                 self.socket_impl.send(&mut ctx.view(self.id), conn, data)
             }
             ApplicationToTransport::Disconnect(conn) => {
@@ -181,11 +183,20 @@ impl TransportLayer {
                     ApplicationEvent::FromTransport(TransportToApplication::Received(conn, data)),
                 )
             }
-            TransportLayerOutput::ToApplication(TransportToApplication::Writable(conn, size)) => {
+            TransportLayerOutput::ToApplication(TransportToApplication::Sendable {
+                conn,
+                freed,
+                partial,
+            }) => {
+                ctx.add_buffer_size(conn, freed, partial);
                 let app = ctx.application_for_conn(conn).expect("A newly created ConnectionId should have a corresponding application associated with it");
                 EventType::ToApplication(
                     app,
-                    ApplicationEvent::FromTransport(TransportToApplication::Writable(conn, size)),
+                    ApplicationEvent::FromTransport(TransportToApplication::Sendable {
+                        conn,
+                        freed,
+                        partial,
+                    }),
                 )
             }
             TransportLayerOutput::ToApplication(TransportToApplication::Disconnected(conn)) => {

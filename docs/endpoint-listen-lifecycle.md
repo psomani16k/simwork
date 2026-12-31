@@ -3,7 +3,7 @@
 How an application listens on a bound endpoint: what happens on each branch, and what state changes.
 Binding comes first, see [Bind lifecycle](endpoint-bind-lifecycle.md).
 
-Describes the working tree on 2026-12-30. The outcomes marked "run" were checked by running them in a
+Describes the working tree on 2026-12-31. The outcomes marked "run" were checked by running them in a
 scratch copy with test impls. The rest is traced from the source.
 
 | Mark | Meaning |

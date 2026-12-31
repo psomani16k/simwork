@@ -1,21 +1,22 @@
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 
-use simwork_util::address::Endpoint;
+use simwork_util::{address::Endpoint, duration::Duration, size::Size};
 
 use crate::{
-    application::id::ApplicationLayerId,
+    application::{events::ApplicationOutput, id::ApplicationLayerId},
     context::{
         bind::{BindLookup, BindMetadata, BindState},
         callback::CancelCallback,
         connection::{ConnectionId, ConnectionLookup, ConnectionMetadata},
         view::ViewCtx,
     },
+    transport::events::{ApplicationToTransport, SendRequest},
 };
 
-use super::{bind::BindId, callback::CallbackId};
+use super::{bind::BindId, callback::CallbackId, connection::ConnectionBuffer};
 
 #[derive(Default)]
-pub(crate) struct ApplicationLayerContext {}
+pub struct ApplicationLayerContext {}
 
 pub type AppCtx<'a> = ViewCtx<'a, ApplicationLayerId>;
 
@@ -27,6 +28,55 @@ impl AppCtx<'_> {
 
     fn ctx_mut(&mut self) -> &mut ApplicationLayerContext {
         self.sim_ctx.app_ctx.get_mut(&self.id()).expect("Exists")
+    }
+
+    /// Takes what fits from the front of `data`, the rest stays there.
+    /// `None` if nothing was taken
+    #[must_use = "the buffer space is already used up; return this from the callback"]
+    pub fn send_event(
+        &mut self,
+        conn: ConnectionId,
+        data: &mut VecDeque<u8>,
+        delay: Duration,
+    ) -> Option<(Duration, ApplicationOutput)> {
+        let conn_md = self.sim_ctx.connections.get_mut(&conn)?;
+        let len = match conn_md.buffer {
+            ConnectionBuffer::Full => 0,
+            ConnectionBuffer::PartialAccept(space) => data.len().min(space.as_bytes() as usize),
+            // all or nothing, a datagram is never split
+            ConnectionBuffer::CompleteAccept(space) if data.len() as u64 > space.as_bytes() => 0,
+            ConnectionBuffer::CompleteAccept(_) => data.len(),
+        };
+        if len == 0 {
+            return None;
+        }
+
+        let taken = Size::from_bytes(len as u32);
+        conn_md.buffer = match conn_md.buffer {
+            ConnectionBuffer::PartialAccept(space) if space > taken => {
+                ConnectionBuffer::PartialAccept(space - taken)
+            }
+            ConnectionBuffer::CompleteAccept(space) if space > taken => {
+                ConnectionBuffer::CompleteAccept(space - taken)
+            }
+            _ => ConnectionBuffer::Full,
+        };
+
+        let data = data.drain(..len).collect();
+        let request = ApplicationToTransport::Send(SendRequest { conn, data });
+        Some((delay, ApplicationOutput::ToTransport(request)))
+    }
+
+    pub fn sendable_space(&self, conn: ConnectionId) -> Size {
+        if let Some(c) = self.sim_ctx.connections.get(&conn) {
+            match c.buffer {
+                ConnectionBuffer::Full => Size::ZERO,
+                ConnectionBuffer::PartialAccept(size) => size,
+                ConnectionBuffer::CompleteAccept(size) => size,
+            }
+        } else {
+            Size::ZERO
+        }
     }
 
     pub fn new_bind(&mut self, ep: Endpoint) -> BindId {
@@ -53,6 +103,7 @@ impl AppCtx<'_> {
             // comes from the network layer's ctx; fill in with the transport <-> network work
             local: todo!(),
             connected: false,
+            buffer: ConnectionBuffer::Full,
         };
         {
             let bind_md = self

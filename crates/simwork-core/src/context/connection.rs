@@ -1,4 +1,4 @@
-use simwork_util::{address::Endpoint, id::Id};
+use simwork_util::{address::Endpoint, id::Id, size::Size};
 
 use crate::context::bind::BindId;
 
@@ -17,6 +17,14 @@ pub struct ConnectionMetadata {
     pub remote: Endpoint,
     pub bind: BindId,
     pub connected: bool,
+    pub buffer: ConnectionBuffer,
+}
+
+#[derive(PartialEq, Eq, Debug)]
+pub enum ConnectionBuffer {
+    Full,
+    PartialAccept(Size),
+    CompleteAccept(Size),
 }
 
 pub trait ConnectionLookup {

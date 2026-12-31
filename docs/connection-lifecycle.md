@@ -5,7 +5,7 @@ How a connection is created on either side, used, and closed, and when its recor
 It starts from a bound endpoint, see [Bind lifecycle](endpoint-bind-lifecycle.md). Accepting also needs
 [`Listen`](endpoint-listen-lifecycle.md).
 
-Describes the working tree on 2026-12-30. Outcomes marked "run" were checked in a scratch copy with a
+Describes the working tree on 2026-12-31. Outcomes marked "run" were checked in a scratch copy with a
 loopback transport and `local` filled in. The rest is traced from the source.
 
 | Mark | Meaning |
@@ -27,13 +27,14 @@ pub struct ConnectionMetadata {
     pub remote: Endpoint,
     pub bind: BindId,
     pub connected: bool,
+    pub buffer: ConnectionBuffer,    // free space in the send buffer
 }
 ```
 
 Each side has its own record and its own `ConnectionId`, even when both ends are on the same node. TCP and
 UDP both work this way, so an application doesn't depend on the protocol.
 
-Impls read a record through `ConnectionLookup`.
+Impls read a record through `ConnectionLookup`. `buffer` is explained in [Send lifecycle](send-lifecycle.md).
 
 ## States
 
@@ -79,6 +80,8 @@ sequenceDiagram
     AL->>App: on_accepted(conn)
 ```
 
+The impl also returns the first `Sendable` here. Until then, the app can't send.
+
 The side that starts creates the connection: the application when connecting, the transport impl when
 accepting. After that both sides work the same.
 
@@ -92,13 +95,13 @@ accepting. After that both sides work the same.
 ## Sending and receiving
 
 ```
-Send      app -> ApplicationLayer: connection exists, bind is Bound? -> TransportLayerImpl::send
+Send      ctx.send_event -> ApplicationLayer: connection exists, bind is Bound? -> TransportLayerImpl::send
+Sendable  TransportLayerImpl -> ApplicationImpl::on_sendable
 Received  TransportLayerImpl -> ApplicationImpl::on_receive
-Writable  TransportLayerImpl -> ApplicationImpl::on_sendable -> Send
 ```
 
-`Writable` lets the transport ask for data when it has room. See
-[Application layer](application-layer.md#sending).
+`send_event` takes only what fits the send buffer, and `Sendable` says that there is room again. See
+[Send lifecycle](send-lifecycle.md).
 
 ## Closing
 
@@ -135,7 +138,7 @@ it. If the bind is already `Unbound` and this was its last connection, the bind 
 | -------------------------------------------------- | ---------------------------------------- | ----------------- |
 | connect, exchange data, disconnect, unbind         | nothing left in `connections` or `binds` | ✅ run            |
 | both sides disconnect at the same time             | each app gets one `on_disconnected`      | ✅ run            |
-| `Send` after `on_disconnected`                     | `on_error(BadConnection)`                | ✅ run            |
+| `send_event` after `on_disconnected`               | `None`                                   | ✅ run            |
 | `Send` while the bind is closing                   | `on_error(BadConnection)`                | ✅ run            |
 | `Unbind` and `Connect` from one callback           | transport wrapper asserts                | 💥 by design, run |
 | `Send` already queued when the connection closes   | reaches the impl, which must ignore it   | ✅ run            |
@@ -149,3 +152,5 @@ it. If the bind is already `Unbound` and this was its last connection, the bind 
 1. `local` isn't filled in. It needs the network layer, see [Network layer](network-layer.md).
 2. A connection the app creates but never sends `Connect` for is never removed, and neither is its bind.
    The leak is small, so it is accepted for now.
+3. What `Disconnect` does with data that hasn't been sent yet isn't defined. The rest about sending is in
+   [Send lifecycle](send-lifecycle.md#open-gaps).
