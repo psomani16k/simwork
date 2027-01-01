@@ -7,6 +7,7 @@ use crate::{
     context::{
         bind::{BindLookup, BindMetadata, BindState},
         connection::{ConnectionId, ConnectionLookup, ConnectionMetadata},
+        node::NodeId,
         view::ViewCtx,
     },
     transport::events::{ApplicationToTransport, SendRequest},
@@ -14,8 +15,15 @@ use crate::{
 
 use super::{bind::BindId, connection::ConnectionBuffer};
 
-#[derive(Default)]
-pub struct ApplicationLayerContext {}
+pub struct ApplicationLayerContext {
+    node: NodeId,
+}
+
+impl ApplicationLayerContext {
+    pub fn new(node: NodeId) -> Self {
+        Self { node }
+    }
+}
 
 pub type AppCtx<'a> = ViewCtx<'a, ApplicationLayerId>;
 
@@ -78,11 +86,15 @@ impl AppCtx<'_> {
         }
     }
 
-    pub fn new_bind(&mut self, ep: Endpoint) -> BindId {
+    pub fn new_bind(&mut self, ep: Endpoint) -> Option<BindId> {
+        let trans = self
+            .sim_ctx
+            .node(self.ctx().node)
+            .transport_id_from_port(ep.port())?;
         let id = self.next_id();
         let bind = BindMetadata {
             id: id,
-            transport: None,
+            transport: trans,
             application: self.id(),
             requested: ep,
             assigned: None,
@@ -90,7 +102,7 @@ impl AppCtx<'_> {
             connections: HashSet::new(),
         };
         self.sim_ctx.binds.insert(id, bind);
-        id
+        Some(id)
     }
 
     pub fn new_connection(&self, bind: BindId, remote: Endpoint) -> ConnectionId {

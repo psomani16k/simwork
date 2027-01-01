@@ -41,6 +41,12 @@ impl From<Id> for Node {
 }
 
 impl Node {
+    /// panics if the node already has a transport for `proto`
+    pub fn add_transport(&mut self, proto: TransportLayerProtocol, id: TransportLayerId) {
+        let old = self.transports.insert(proto, id);
+        assert!(old.is_none(), "Node already has this transport protocol");
+    }
+
     pub fn transport_id_from_port(&self, port: Port) -> Option<TransportLayerId> {
         let proto = match port {
             Port::Tcp(_) => TransportLayerProtocol::Tcp,

@@ -7,7 +7,7 @@ use crate::{
         id::ApplicationLayerId,
         interface::ApplicationImpl,
     },
-    context::{node::NodeId, sim::SimCtx},
+    context::sim::SimCtx,
     event::{Event, EventType},
     transport::events::{ApplicationToTransport, SendRequest, TransportEvent},
 };
@@ -15,7 +15,6 @@ use simwork_util::{duration::Duration, time::SimTime};
 
 pub struct ApplicationLayer {
     id: ApplicationLayerId,
-    node_id: NodeId,
 
     layer_impl: Box<dyn ApplicationImpl>,
 }
@@ -106,35 +105,17 @@ impl ApplicationLayer {
         let ts = ctx.now() + delay;
         let event = match event {
             ApplicationOutput::ToTransport(ApplicationToTransport::Bind(id)) => {
-                let ep = ctx
-                    .requested_endpoint_for_bind(id)
+                let sock = ctx
+                    .transport_for_bind(id)
                     .expect("Creating a BindId should make it exist");
-                match ctx.node(self.node_id).transport_id_from_port(ep.port()) {
-                    Some(sock) => Event::new(
-                        ctx.next_id(),
-                        ts,
-                        EventType::ToTransport(
-                            sock,
-                            TransportEvent::FromApplication(
-                                self.id,
-                                ApplicationToTransport::Bind(id),
-                            ),
-                        ),
+                Event::new(
+                    ctx.next_id(),
+                    ts,
+                    EventType::ToTransport(
+                        sock,
+                        TransportEvent::FromApplication(self.id, ApplicationToTransport::Bind(id)),
                     ),
-                    None => {
-                        ctx.set_bind_failed(id);
-                        Event::new(
-                            ctx.next_id(),
-                            ts,
-                            EventType::ToApplication(
-                                self.id,
-                                ApplicationEvent::FromSelf(ApplicationToSelf::Error(
-                                    ApplicationErr::Bind(id, BindErr::NotSupported),
-                                )),
-                            ),
-                        )
-                    }
-                }
+                )
             }
             ApplicationOutput::ToTransport(ApplicationToTransport::Listen(bind)) => {
                 let trans_id = ctx.transport_for_bind(bind).filter(|_| ctx.is_bound(bind));

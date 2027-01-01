@@ -96,12 +96,12 @@ impl SimCtx {
             .binds
             .get_mut(&id)
             .expect("A Bind should exist if it is being registered");
+        assert!(md.assigned.is_none(), "Tried to register a bind twice");
         assert!(
-            md.transport.is_none() && md.assigned.is_none(),
-            "Tried to register a bind twice"
+            md.transport == trans_id,
+            "Tried to register another transport's bind"
         );
         assert!(md.state == BindState::Unbound);
-        md.transport = Some(trans_id);
         md.assigned = Some(assigned);
         md.state = BindState::Bound
     }
@@ -135,7 +135,7 @@ impl SimCtx {
     }
 
     pub fn transport_for_bind(&self, id: BindId) -> Option<TransportLayerId> {
-        self.binds.get(&id).map(|md| md.transport)?
+        self.binds.get(&id).map(|md| md.transport)
     }
 
     pub fn application_for_bind(&self, id: BindId) -> Option<ApplicationLayerId> {

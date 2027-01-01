@@ -22,9 +22,9 @@ pub struct BindMetadata {
     pub requested: Endpoint,
     pub state: BindState,
     pub connections: HashSet<ConnectionId>,
+    pub transport: TransportLayerId,
 
     // assigned when the bind request is successfully registered
-    pub transport: Option<TransportLayerId>,
     pub assigned: Option<Endpoint>,
 }
 

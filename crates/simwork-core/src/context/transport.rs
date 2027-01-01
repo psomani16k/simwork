@@ -36,7 +36,6 @@ impl TranCtx<'_> {
 
     pub fn new_connection(&mut self, bind: BindId, remote: Endpoint) -> ConnectionId {
         let id = self.next_id();
-        let trans_id = self.id();
         let conn = ConnectionMetadata {
             id,
             remote,
@@ -57,7 +56,7 @@ impl TranCtx<'_> {
                 "Tried to connect using an unbound bind"
             );
             assert!(
-                bind_md.transport == Some(trans_id),
+                bind_md.transport == self.id(),
                 "Tried to connect using another transport's bind"
             );
             bind_md.connections.insert(id);
