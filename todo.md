@@ -40,6 +40,8 @@
 - [ ] Lock `NetworkToNetwork` sends like the transport <-> network ones: a struct with `pub(crate)` fields, and a `NetCtx` function that checks the other layer exists as the only way to create one. Later, once it's clear what ARP and IPv4 send each other
   - Until then the network wrapper's `expect` catches a missing layer
 
+- [x] ~~`CancelCallback` for `NetCtx`~~: implemented once for every `ViewCtx`
+
 - [ ] Transport <-> network errors: `IpPair` in `PortUnreachable` and its `todo!()` in the transport wrapper; reasons, `IpPair` and the quoted bytes in `NetworkToTransport::Error`
 
 - [ ] From the review on 2027-01-01, in this order; details and suggestions in `core-issues.md`. Proposals, not decided yet

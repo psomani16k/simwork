@@ -5,7 +5,7 @@ the way out.
 
 The apps that come with simwork are in [Applications](applications/README.md).
 
-Describes the working tree on 2026-12-31. Outcomes marked "run" were checked in a scratch copy, the rest is
+Describes the working tree on 2027-01-01. Outcomes marked "run" were checked in a scratch copy, the rest is
 traced from the source.
 
 | Mark | Meaning |

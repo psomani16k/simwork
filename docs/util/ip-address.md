@@ -11,14 +11,15 @@ pub enum IpAddress {
 
 It holds an [`Ipv4Address`](ipv4-address.md) or an [`Ipv6Address`](ipv6-address.md).
 
-| Function                 | Does                                                          |
-| ------------------------ | ------------------------------------------------------------- |
-| `is_ipv4()`, `is_ipv6()` | which one it is                                               |
-| `is_unspecified()`       | whether it is `0.0.0.0` or `::`                               |
-| `as_unspecified()`       | `0.0.0.0` or `::`, whichever has the same version             |
-| `a.conflicts_with(b)`    | whether two binds on the same port can't have these addresses |
-| `a.can_accept(b)`        | whether a bind on `a` takes a packet sent to `b`              |
-| `Display`                | `10.0.0.1` or `fd00::1`                                       |
+| Function                   | Does                                                          |
+| -------------------------- | ------------------------------------------------------------- |
+| `is_ipv4()`, `is_ipv6()`   | which one it is                                               |
+| `is_unspecified()`         | whether it is `0.0.0.0` or `::`                               |
+| `as_unspecified()`         | `0.0.0.0` or `::`, whichever has the same version             |
+| `a.conflicts_with(b)`      | whether two binds on the same port can't have these addresses |
+| `a.can_accept(b)`          | whether a bind on `a` takes a packet sent to `b`              |
+| `network_layer_protocol()` | `NetworkLayerProtocol::Ipv4` or `Ipv6`                        |
+| `Display`                  | `10.0.0.1` or `fd00::1`                                       |
 
 ## Matching
 
@@ -35,9 +36,10 @@ It holds an [`Ipv4Address`](ipv4-address.md) or an [`Ipv6Address`](ipv6-address.
 - **Never across versions.** A server that wants IPv4 and IPv6 makes two binds.
 - **They only look at the address.** Compare the [`Port`](port.md) as well.
 
-These are meant for transport impls, in `bind` and when looking for the bind a packet belongs to. Nothing calls them yet.
+These are meant for transport impls, in `on_bind_request` and when looking for the bind a packet belongs to. Nothing calls them yet.
 
 ## Good to know
 
 - All IPv4 addresses sort before all IPv6 ones.
-- `Node::network_id_from_ip_addr` in `simwork-core` picks the network layer that fits an address.
+- `network_layer_protocol()` only says which protocol fits. `Node::network_id_from_ip_addr` in `simwork-core` finds the
+  layer itself.

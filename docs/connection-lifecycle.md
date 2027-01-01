@@ -5,7 +5,7 @@ How a connection is created on either side, used, and closed, and when its recor
 It starts from a bound endpoint, see [Bind lifecycle](endpoint-bind-lifecycle.md). Accepting also needs
 [`Listen`](endpoint-listen-lifecycle.md).
 
-Describes the working tree on 2026-12-31. Outcomes marked "run" were checked in a scratch copy with a
+Describes the working tree on 2027-01-01. Outcomes marked "run" were checked in a scratch copy with a
 loopback transport and `local` filled in. The rest is traced from the source.
 
 | Mark | Meaning |
@@ -66,7 +66,7 @@ sequenceDiagram
     App->>Ctx: new_connection(bind, remote) gives conn
     App->>AL: Connect(conn)
     AL->>TL: Connect(conn)
-    TL->>TI: connect(ctx, conn)
+    TL->>TI: on_connect_request(ctx, conn)
     TI-->>TL: Connected(conn)
     TL->>Ctx: set_conn_connected(conn)
     TL->>AL: Connected(conn)
@@ -95,7 +95,7 @@ accepting. After that both sides work the same.
 ## Sending and receiving
 
 ```
-Send      ctx.send_event -> ApplicationLayer: connection exists, bind is Bound? -> TransportLayerImpl::send
+Send      ctx.send_event -> ApplicationLayer: connection exists, bind is Bound? -> TransportLayerImpl::on_send_request
 Sendable  TransportLayerImpl -> ApplicationImpl::on_sendable
 Received  TransportLayerImpl -> ApplicationImpl::on_receive
 ```
@@ -115,7 +115,7 @@ sequenceDiagram
 
     App->>AL: Disconnect(conn)
     AL->>TL: Disconnect(conn)
-    TL->>TI: disconnect(ctx, conn)
+    TL->>TI: on_disconnect_request(ctx, conn)
     TI-->>TL: Disconnected(conn)
     TL->>Ctx: set_conn_disconnected(conn)
     TL->>AL: Disconnected(conn)
@@ -149,7 +149,8 @@ it. If the bind is already `Unbound` and this was its last connection, the bind 
 
 ## Open gaps
 
-1. `local` isn't filled in. It needs the network layer, see [Network layer](network-layer.md).
+1. `local` isn't filled in. It needs the network layer's addresses, see
+   [Network layer](network-layer.md#where-local-comes-from).
 2. A connection the app creates but never sends `Connect` for is never removed, and neither is its bind.
    The leak is small, so it is accepted for now.
 3. What `Disconnect` does with data that hasn't been sent yet isn't defined. The rest about sending is in

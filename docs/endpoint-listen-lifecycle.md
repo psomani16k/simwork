@@ -3,7 +3,7 @@
 How an application listens on a bound endpoint: what happens on each branch, and what state changes.
 Binding comes first, see [Bind lifecycle](endpoint-bind-lifecycle.md).
 
-Describes the working tree on 2026-12-31. The outcomes marked "run" were checked by running them in a
+Describes the working tree on 2027-01-01. The outcomes marked "run" were checked by running them in a
 scratch copy with test impls. The rest is traced from the source.
 
 | Mark | Meaning |
@@ -30,7 +30,7 @@ sequenceDiagram
         AL->>App: on_error(BadBind(id))
     else bound
         AL->>TL: FromApplication(app, Listen(id))
-        TL->>TI: listen(ctx, id)
+        TL->>TI: on_listen_request(ctx, id)
         alt Ok
             Note over TL,TI: no reply
         else Err(err)
@@ -68,7 +68,7 @@ don't depend on the transport protocol.
 
 3. TransportLayer, arm Listen                          transport/transport.rs
    ├─ assert is_bound(id)
-   └─ TransportLayerImpl::listen(ctx, id)              transport/interface.rs
+   └─ TransportLayerImpl::on_listen_request(ctx, id)   transport/interface.rs
       ├─ Ok(())   -> nothing
       └─ Err(err) -> ToApplication(Error(err))
 
@@ -94,11 +94,10 @@ and `Listen` returned from the same callback get `BadBind`, even if `Listen` has
 
 ## Incoming connections
 
-The impl calls `TranCtx::new_connection(bind, remote)` and returns `Accepted(conn)`. The wrapper marks
-the connection as connected, and the app gets `on_accepted(conn)`. See
-[Connection lifecycle](connection-lifecycle.md) for the rest.
+The first packet reaches the impl in `on_receive`, with both addresses. The impl calls
+`TranCtx::new_connection(bind, remote)` and returns `Accepted(conn)`. The wrapper marks the connection as
+connected, and the app gets `on_accepted(conn)`. See [Connection lifecycle](connection-lifecycle.md) for
+the rest.
 
-Two parts are missing, both waiting for the [network layer](network-layer.md):
-
-- `new_connection` panics on `local: todo!()`.
-- `TransportLayer::handle_event_from_node` is `todo!()`, so no packet reaches the impl.
+**This can't run yet:** `new_connection` panics on `local: todo!()`. For an accepted connection, `local` will come from
+the packet, see [Network layer](network-layer.md#where-local-comes-from).

@@ -3,7 +3,7 @@
 The basic types every other crate uses: time, amounts of data, addresses, protocols and ids. It depends on nothing, not
 even another simwork crate.
 
-These docs describe the working tree on 2026-12-31. The examples and panics were run against the public API. All paths
+These docs describe the working tree on 2027-01-01. The examples and panics were run against the public API. All paths
 are under `crates/simwork-util/src/`.
 
 | Type                                                    | Is                                         | File           |

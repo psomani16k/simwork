@@ -3,17 +3,22 @@
 Callbacks are timers. An impl asks to be called back after some time, and can cancel that before it
 happens.
 
-Describes the working tree on 2026-12-31. Outcomes marked "run" were checked in a scratch copy.
+Describes the working tree on 2027-01-01. Outcomes marked "run" were checked in a scratch copy.
 
 | Mark | Meaning |
 | ---- | ------- |
 | ✅   | works   |
 | 💥   | panics  |
+| ❌   | missing |
 
 All paths are under `crates/simwork-core/src/`.
 
-Applications and transports have callbacks. The network layer has a `Callback` event, but handling it is
-still `todo!()`. The link and physical layers have none.
+| Layer          | Schedule                   | Cancel                            |
+| -------------- | -------------------------- | --------------------------------- |
+| application    | ✅                         | ✅                                |
+| transport      | ✅                         | ✅                                |
+| network        | ✅ run                     | ✅ run                            |
+| link, physical | ❌ no `Callback` event yet | ✅ but there is nothing to cancel |
 
 ## Using them
 
@@ -26,8 +31,9 @@ vec![(delay, ApplicationOutput::ToSelf(ApplicationToSelf::Callback(id)))]
 ctx.cancel_callback(id);
 ```
 
-A transport returns `TransportLayerOutput::ToSelf(TransportToSelf::Callback(id))` instead. When the time
-comes, `on_callback(ctx, id)` runs. The impl remembers what each id was for.
+A transport returns `TransportLayerOutput::ToSelf(TransportToSelf::Callback(id))` instead, and a network layer
+`NetworkLayerOutput::ToSelf(NetworkToSelf::Callback(id))`. When the time comes, `on_callback(ctx, id)` runs. The
+impl remembers what each id was for.
 
 ## How it works
 
@@ -64,6 +70,8 @@ sequenceDiagram
 The entry is forgotten before `on_callback` runs, so the same id can be scheduled again from inside it.
 
 ## Outcomes
+
+Firing, cancelling, scheduling again and scheduling twice were also run for the network layer.
 
 | Condition                                                    | Result                                        | Status            |
 | ------------------------------------------------------------ | --------------------------------------------- | ----------------- |

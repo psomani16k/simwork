@@ -4,7 +4,7 @@ How an application binds an endpoint and gives it up again: what happens on each
 state changes. Listening comes after, see [Listen lifecycle](endpoint-listen-lifecycle.md)
 and [Connection lifecycle](connection-lifecycle.md). The overview is in [README](README.md).
 
-Describes the working tree on 2026-12-31. The outcomes marked "run" were checked by running them in a
+Describes the working tree on 2027-01-01. The outcomes marked "run" were checked by running them in a
 scratch copy with test impls. The rest is traced from the source.
 
 | Mark | Meaning |
@@ -80,7 +80,7 @@ sequenceDiagram
         AL->>App: on_error(NotSupported(id))
     else transport found
         AL->>TL: FromApplication(app, Bind(id))
-        TL->>TI: bind(ctx, id, requested)
+        TL->>TI: on_bind_request(ctx, id, requested)
         alt Ok(assigned)
             TL->>Ctx: set_bind_bound(id, trans, assigned)
             TL->>AL: FromTransport(Bound(id, assigned))
@@ -108,7 +108,7 @@ Each hop between layers is a queued event with its own timestamp and `EventId`.
       └─ None        -> set_bind_failed, then FromSelf(Error(NotSupported))
 
 3. TransportLayer, arm Bind                            transport/transport.rs
-   └─ TransportLayerImpl::bind(ctx, id, requested)     transport/interface.rs
+   └─ TransportLayerImpl::on_bind_request(ctx, id, requested)   transport/interface.rs
       ├─ Ok  -> set_bind_bound, then Bound
       └─ Err -> set_bind_failed, then Error(err)
 
@@ -123,7 +123,7 @@ Each hop between layers is a queued event with its own timestamp and `EventId`.
 
 ### What the impl does
 
-`bind` picks the endpoint: it resolves port 0, checks that the IP is local, and rejects a taken
+`on_bind_request` picks the endpoint: it resolves port 0, checks that the IP is local, and rejects a taken
 endpoint. It keeps the `BindId` so it can find its record in later calls. On `Err` it must keep
 nothing. The wrapper updates the shared state, not the impl.
 
@@ -147,7 +147,7 @@ nothing. The wrapper updates the shared state, not the impl.
 
 2. TransportLayer, arm Unbind
    ├─ assert is_bound(id)
-   ├─ TransportLayerImpl::unbind(ctx, id)              returns Disconnected for each connection
+   ├─ TransportLayerImpl::on_unbind_request(ctx, id)   returns Disconnected for each connection
    └─ SimCtx::set_bind_unbound(id)                     removes the bind if it has no connections
 
 3. ApplicationLayer, arm Disconnected, per connection
@@ -171,5 +171,5 @@ step 2 catches it.
 
 1. `Failed` entries stay in `binds` for the whole run.
 2. The impl can't check whether an IP is local yet. That needs the network layer's addresses, see
-   [Network layer](network-layer.md).
+   [Network layer](network-layer.md#addresses-and-routes).
 3. Nothing can queue the first event, so `Start` never reaches an application.

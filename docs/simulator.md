@@ -2,7 +2,7 @@
 
 How the simulation runs: the event loop, the order events are handled in, simulated time, and ids.
 
-Describes the working tree on 2026-12-31. All paths are under `crates/simwork-core/src/`.
+Describes the working tree on 2027-01-01. All paths are under `crates/simwork-core/src/`.
 
 ## The parts
 
@@ -57,7 +57,7 @@ pub struct Event {
 
 pub enum EventType {
     ToApplication(ApplicationLayerId, ApplicationEvent),
-    ToTransport(TransportLayerId, TransportLayerEvent),
+    ToTransport(TransportLayerId, TransportEvent),
     ToNetwork(NetworkLayerId, NetworkEvent),
     ToLink(LinkLayerId, LinkEvent),
     ToPhysical(PhysicalLayerId, PhysicalEvent),

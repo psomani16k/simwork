@@ -3,7 +3,7 @@
 How an application sends data: who decides how much it may send, when it can send more, and what happens on
 each branch. The connection has to exist first, see [Connection lifecycle](connection-lifecycle.md).
 
-Describes the working tree on 2026-12-31. Outcomes marked "run" were checked in a scratch copy with test impls
+Describes the working tree on 2027-01-01. Outcomes marked "run" were checked in a scratch copy with test impls
 and `local` filled in. The rest is traced from the source.
 
 | Mark | Meaning      |
@@ -21,7 +21,7 @@ only send what fits:
 
 1. The app calls `ctx.send_event(conn, &mut data, delay)`. It takes what fits out of `data`, uses up that
    space at once, and gives the output to return.
-2. The transport impl gets the data in `send`.
+2. The transport impl gets the data in `on_send_request`.
 3. When the impl has room again, it returns `Sendable` with the space it freed. The app gets `on_sendable`.
 
 ```mermaid
@@ -39,7 +39,7 @@ sequenceDiagram
     App->>AL: returns it
     AL->>Ctx: connection exists, bind is Bound?
     AL->>TL: Send(request)
-    TL->>TI: send(ctx, conn, data)
+    TL->>TI: on_send_request(ctx, conn, data)
 
     Note over App,TI: getting space back
     TI-->>TL: Sendable { conn, freed, partial }
@@ -136,14 +136,14 @@ TransportToApplication::Sendable { conn, freed, partial }
   size, so it can't notice if you free too much.
 - **Return it without a delay.** The space counts as soon as you return it. With a delay, the app can use it
   before `on_sendable` runs.
-- **Take everything `send` gives you.** It always fits.
+- **Take everything `on_send_request` gives you.** It always fits.
 
 When is space freed?
 
-| Protocol | When                       | Why                                                              |
-| -------- | -------------------------- | ---------------------------------------------------------------- |
-| TCP      | when data is acknowledged  | it may have to be sent again until then; SYN and FIN don't count |
-| UDP      | for now, at once in `send` | later when the packet leaves the machine, as on Linux            |
+| Protocol | When                                  | Why                                                              |
+| -------- | ------------------------------------- | ---------------------------------------------------------------- |
+| TCP      | when data is acknowledged             | it may have to be sent again until then; SYN and FIN don't count |
+| UDP      | for now, at once in `on_send_request` | later when the packet leaves the machine, as on Linux            |
 
 Freeing UDP space at once has a catch: an app that always sends more, like
 [BulkSend](applications/bulk-send.md), then loops forever without the clock moving (run).
@@ -160,7 +160,7 @@ For the app:
 
 | Condition                                       | Result                                                          | Status |
 | ----------------------------------------------- | --------------------------------------------------------------- | ------ |
-| data fits                                       | all of it reaches `TransportLayerImpl::send`                    | ✅ run |
+| data fits                                       | all of it reaches `TransportLayerImpl::on_send_request`         | ✅ run |
 | stream data larger than the free space          | the first part is sent, the rest stays in `data`                | ✅ run |
 | datagram larger than the free space             | `None`, nothing is taken                                        | ✅ run |
 | buffer full, or no `Sendable` yet               | `None`                                                          | ✅ run |

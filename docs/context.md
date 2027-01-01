@@ -2,7 +2,7 @@
 
 The state all layers share, what each of them can see of it, and who may change it.
 
-Describes the working tree on 2026-12-31. All paths are under `crates/simwork-core/src/context/`.
+Describes the working tree on 2027-01-01. All paths are under `crates/simwork-core/src/context/`.
 
 ## Overview
 
@@ -25,14 +25,14 @@ flowchart LR
 
 ## `SimCtx`
 
-| Field                                                   | Holds                                                                 |
-| ------------------------------------------------------- | --------------------------------------------------------------------- |
-| `id_generator`, `now`                                   | ids and the clock, see [Simulator](simulator.md)                      |
-| `nodes`                                                 | every machine                                                         |
-| `binds`                                                 | every bind, see [Bind lifecycle](endpoint-bind-lifecycle.md)          |
-| `connections`                                           | every connection, see [Connection lifecycle](connection-lifecycle.md) |
-| `callbacks`, `pending_cancellation`                     | scheduled timers, see [Callback lifecycle](callback-lifecycle.md)     |
-| `app_ctx`, `tran_ctx`, `net_ctx`, `link_ctx`, `phy_ctx` | state per layer; all empty types today                                |
+| Field                                                   | Holds                                                                                   |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `id_generator`, `now`                                   | ids and the clock, see [Simulator](simulator.md)                                        |
+| `nodes`                                                 | every machine                                                                           |
+| `binds`                                                 | every bind, see [Bind lifecycle](endpoint-bind-lifecycle.md)                            |
+| `connections`                                           | every connection, see [Connection lifecycle](connection-lifecycle.md)                   |
+| `callbacks`, `pending_cancellation`                     | scheduled timers, see [Callback lifecycle](callback-lifecycle.md)                       |
+| `app_ctx`, `tran_ctx`, `net_ctx`, `link_ctx`, `phy_ctx` | state per layer: the transport and network ones hold their `NodeId`, the rest are empty |
 
 Something belongs in `SimCtx` if more than one layer needs it. Anything only one protocol cares about,
 such as a TCP window or whether a bind is listening, stays in the impl.
@@ -51,17 +51,24 @@ pub struct ViewCtx<'a, I> {
 Each layer has its own alias: `AppCtx`, `TranCtx`, `NetCtx`, `LinkCtx` and `PhyCtx`. Because `sim_ctx` is
 `pub(crate)`, an impl in another crate can only use the public methods:
 
-| Method or trait                | `AppCtx` | `TranCtx` | Others |
-| ------------------------------ | -------- | --------- | ------ |
-| `now()`, `next_id()`           | ✅       | ✅        | ✅     |
-| `new_bind(requested)`          | ✅       |           |        |
-| `new_connection(bind, remote)` | ✅       | ✅        |        |
-| `send_event`, `sendable_space` | ✅       |           |        |
-| `BindLookup`                   | ✅       | ✅        |        |
-| `ConnectionLookup`             | ✅       | ✅        |        |
-| `CancelCallback`               | ✅       | ✅        |        |
+| Method or trait                                                           | `AppCtx` | `TranCtx` | `NetCtx` | Others |
+| ------------------------------------------------------------------------- | -------- | --------- | -------- | ------ |
+| `now()`, `next_id()`                                                      | ✅       | ✅        | ✅       | ✅     |
+| `new_bind(requested)`                                                     | ✅       |           |          |        |
+| `new_connection(bind, remote)`                                            | ✅       | ✅        |          |        |
+| `send_event`, `sendable_space`                                            | ✅       |           |          |        |
+| `remote_for_conn(conn)`                                                   |          | ✅        |          |        |
+| `has_network`, `send_to_network_for_conn`, `send_to_network_with_ip_pair` |          | ✅        |          |        |
+| `has_transport`, `send_to_transport`                                      |          |           | ✅       |        |
+| `BindLookup`                                                              | ✅       | ✅        |          |        |
+| `ConnectionLookup`                                                        | ✅       | ✅        |          |        |
+| `CancelCallback`                                                          | ✅       | ✅        | ✅       | ✅     |
 
 The last three are traits, so an impl has to import them before it can call their methods.
+`CancelCallback` is explained in [Callback lifecycle](callback-lifecycle.md).
+
+The functions that send to the network or transport layer are explained in
+[Network layer](network-layer.md#sending-a-packet).
 
 A view lives for one callback. The wrapper creates it with `ctx.view(self.id)` and gets `SimCtx` back when
 the impl returns.
@@ -71,14 +78,15 @@ the impl returns.
 A `Node` is one machine. It maps protocols to layers, so a wrapper only needs its `NodeId` to find its
 neighbours:
 
-| Method                       | Finds                                         | Used by                |
-| ---------------------------- | --------------------------------------------- | ---------------------- |
-| `transport_id_from_port`     | the transport for a TCP or UDP port           | application, on `Bind` |
-| `transport_id_from_protocol` | the same, by protocol                         | the method above       |
-| `network_id_from_ip_addr`    | the network layer for an IPv4 or IPv6 address | nothing yet            |
-| `network_id_from_protocol`   | the same, by protocol                         | the method above       |
+| Method                       | Finds                                         | Used by                                                   |
+| ---------------------------- | --------------------------------------------- | --------------------------------------------------------- |
+| `transport_id_from_port`     | the transport for a TCP or UDP port           | application, on `Bind`                                    |
+| `transport_id_from_protocol` | the same, by protocol                         | `NetCtx`, and the network wrapper going up                |
+| `network_id_from_ip_addr`    | the network layer for an IPv4 or IPv6 address | the transport wrapper, going down                         |
+| `network_id_from_protocol`   | the same, by protocol                         | `TranCtx`, and the network wrapper between network layers |
 
-Only `Bind` goes through `Node`. After that, the bind remembers its transport.
+Between applications and transports, only `Bind` goes through `Node`. After that, the bind remembers its transport.
+Packets go through `Node` every time.
 
 ## Binds and connections
 
