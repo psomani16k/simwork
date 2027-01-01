@@ -1,18 +1,27 @@
-use simwork_util::address::Endpoint;
-
+use super::connection::ConnectionBuffer;
 use crate::{
     context::{
         bind::{BindId, BindLookup, BindState},
         callback::{CallbackId, CancelCallback},
         connection::{ConnectionId, ConnectionLookup, ConnectionMetadata},
+        node::NodeId,
         view::ViewCtx,
     },
-    transport::id::TransportLayerId,
+    network::events::{TransportToNetwork, TransportToNetworkSend},
+    transport::{
+        events::{IpPair, TransportLayerOutput},
+        id::TransportLayerId,
+    },
+};
+use simwork_packet::Packet;
+use simwork_util::{
+    address::{Endpoint, IpAddress},
+    protocols::{NetworkLayerProtocol, TransportLayerProtocol},
 };
 
-use super::connection::ConnectionBuffer;
-
-pub struct TransportLayerContext {}
+pub struct TransportLayerContext {
+    node: NodeId,
+}
 
 pub type TranCtx<'a> = ViewCtx<'a, TransportLayerId>;
 
@@ -60,6 +69,57 @@ impl TranCtx<'_> {
 
     pub fn remote_for_conn(&mut self, conn: ConnectionId) -> Option<Endpoint> {
         self.sim_ctx.connections.get(&conn).map(|md| md.remote)
+    }
+
+    pub fn has_network(&self, network_protocol: NetworkLayerProtocol) -> bool {
+        let node = self.ctx().node;
+        self.sim_ctx
+            .node(node)
+            .network_id_from_protocol(network_protocol)
+            .is_some()
+    }
+
+    pub fn send_to_network_for_conn(
+        &self,
+        packet: Packet,
+        conn: ConnectionId,
+        transport_proto: TransportLayerProtocol,
+    ) -> Result<TransportLayerOutput, Packet> {
+        let local = self.local_endpoint_from_conn(conn);
+        let remote = self.remote_endpoint_from_conn(conn);
+        let proto = remote.ip().network_layer_protocol();
+        match self.has_network(proto) {
+            true => Ok(TransportLayerOutput::ToNetwork(TransportToNetwork::Send(
+                TransportToNetworkSend {
+                    packet,
+                    ips: IpPair {
+                        local: local.ip(),
+                        remote: remote.ip(),
+                    },
+                    proto: transport_proto,
+                },
+            ))),
+            false => Err(packet),
+        }
+    }
+
+    pub fn send_to_network_with_ip_pair(
+        &self,
+        packet: Packet,
+        ips: IpPair,
+        transport_proto: TransportLayerProtocol,
+    ) -> Result<TransportLayerOutput, Packet> {
+        let proto = ips.remote.network_layer_protocol();
+        match self.has_network(proto) {
+            true => Ok(TransportLayerOutput::ToNetwork(TransportToNetwork::Send(
+                TransportToNetworkSend {
+                    packet,
+                    ips,
+                    proto: transport_proto,
+                },
+            ))),
+            false => Err(packet),
+        }
     }
 }
 

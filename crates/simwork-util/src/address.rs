@@ -1,6 +1,8 @@
 use std::fmt;
 use std::net::Ipv6Addr;
 
+use crate::protocols::NetworkLayerProtocol;
+
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct Ipv4Address([u8; 4]);
 
@@ -101,6 +103,13 @@ impl IpAddress {
             }
             (IpAddress::Ipv4(_), IpAddress::Ipv6(_)) => false,
             (IpAddress::Ipv6(_), IpAddress::Ipv4(_)) => false,
+        }
+    }
+
+    pub fn network_layer_protocol(&self) -> NetworkLayerProtocol {
+        match self {
+            IpAddress::Ipv4(_) => NetworkLayerProtocol::Ipv4,
+            IpAddress::Ipv6(_) => NetworkLayerProtocol::Ipv6,
         }
     }
 

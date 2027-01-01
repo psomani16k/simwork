@@ -17,7 +17,7 @@ pub struct DemuxNode {
 }
 
 impl NetworkLayerImpl for DemuxNode {
-    fn on_packet_from_socket(
+    fn on_packet_from_transport(
         &mut self,
         ctx: &mut NetCtx,
         packet: Packet,
@@ -41,7 +41,7 @@ impl NetworkLayerImpl for DemuxNode {
         }
     }
 
-    fn on_packet_from_device(
+    fn on_packet_from_link(
         &mut self,
         ctx: &mut NetCtx,
         packet: Packet,

@@ -8,7 +8,7 @@ use simwork_util::address::IpAddress;
 
 /// Everything that can be delivered to a socket, grouped by who sent it.
 #[derive(Debug)]
-pub enum TransportLayerEvent {
+pub enum TransportEvent {
     FromSelf(TransportToSelf),
     FromApplication(ApplicationLayerId, ApplicationToTransport),
     FromNetwork(NetworkLayerId, NetworkToTransport),
@@ -54,8 +54,23 @@ impl SendRequest {
 
 #[derive(Debug)]
 pub enum NetworkToTransport {
-    /// data, local, remote
-    Data(Packet, IpAddress, IpAddress),
+    Data(NetworkToTransportSend),
+    Error(NetworkToTransportErr),
+}
+
+#[derive(Debug)]
+pub struct NetworkToTransportSend {
+    pub(crate) packet: Packet,
+    pub(crate) ips: IpPair,
+}
+
+#[derive(Debug)]
+pub enum NetworkToTransportErr {}
+
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Hash)]
+pub struct IpPair {
+    pub local: IpAddress,
+    pub remote: IpAddress,
 }
 
 /// Everything a socket can produce, grouped by who receives it.

@@ -9,7 +9,7 @@ use crate::{
     },
     context::{node::NodeId, sim::SimCtx},
     event::{Event, EventType},
-    transport::events::{ApplicationToTransport, SendRequest, TransportLayerEvent},
+    transport::events::{ApplicationToTransport, SendRequest, TransportEvent},
 };
 use simwork_util::{duration::Duration, time::SimTime};
 
@@ -115,7 +115,7 @@ impl ApplicationLayer {
                         ts,
                         EventType::ToTransport(
                             sock,
-                            TransportLayerEvent::FromApplication(
+                            TransportEvent::FromApplication(
                                 self.id,
                                 ApplicationToTransport::Bind(id),
                             ),
@@ -144,7 +144,7 @@ impl ApplicationLayer {
                         ts,
                         EventType::ToTransport(
                             trans,
-                            TransportLayerEvent::FromApplication(
+                            TransportEvent::FromApplication(
                                 self.id,
                                 ApplicationToTransport::Listen(bind),
                             ),
@@ -176,7 +176,7 @@ impl ApplicationLayer {
                         ts,
                         EventType::ToTransport(
                             trans,
-                            TransportLayerEvent::FromApplication(
+                            TransportEvent::FromApplication(
                                 self.id,
                                 ApplicationToTransport::Connect(conn),
                             ),
@@ -211,7 +211,7 @@ impl ApplicationLayer {
                         ts,
                         EventType::ToTransport(
                             trans,
-                            TransportLayerEvent::FromApplication(
+                            TransportEvent::FromApplication(
                                 self.id,
                                 ApplicationToTransport::Send(SendRequest { conn, data }),
                             ),
@@ -238,7 +238,7 @@ impl ApplicationLayer {
                         ts,
                         EventType::ToTransport(
                             trans,
-                            TransportLayerEvent::FromApplication(
+                            TransportEvent::FromApplication(
                                 self.id,
                                 ApplicationToTransport::Disconnect(conn),
                             ),
@@ -265,7 +265,7 @@ impl ApplicationLayer {
                         ts,
                         EventType::ToTransport(
                             trans,
-                            TransportLayerEvent::FromApplication(
+                            TransportEvent::FromApplication(
                                 self.id,
                                 ApplicationToTransport::Unbind(bind),
                             ),

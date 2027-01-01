@@ -1,14 +1,15 @@
 use crate::{
     context::{network::NetCtx, node::NodeId, sim::SimCtx},
-    event::Event,
+    event::{Event, EventType},
     network::{
         events::{
             LinkToNetwork, NetworkEvent, NetworkLayerOutput, NetworkToNetwork, NetworkToSelf,
-            TransportToNetwork,
+            TransportToNetwork, TransportToNetworkSend,
         },
         id::NetworkLayerId,
         interface::NetworkLayerImpl,
     },
+    transport::events::{NetworkToTransport, TransportEvent},
 };
 use simwork_util::duration::Duration;
 
@@ -23,11 +24,11 @@ impl NetworkLayer {
     pub fn handle_event(&mut self, ctx: &mut SimCtx, event: NetworkEvent) -> Vec<Event> {
         let output_events = match event {
             NetworkEvent::FromSelf(from_self) => self.handle_event_from_self(ctx, from_self),
-            NetworkEvent::FromTransport(from_socket) => {
-                self.handle_event_from_socket(ctx, from_socket)
+            NetworkEvent::FromTransport(_, from_socket) => {
+                self.handle_event_from_transport(ctx, from_socket)
             }
-            NetworkEvent::FromLink(from_device) => self.handle_event_from_device(ctx, from_device),
-            NetworkEvent::FromNetwork(from_network) => {
+            NetworkEvent::FromLink(_, from_device) => self.handle_event_from_link(ctx, from_device),
+            NetworkEvent::FromNetwork(_, from_network) => {
                 self.handle_event_from_network(ctx, from_network)
             }
         };
@@ -46,26 +47,30 @@ impl NetworkLayer {
         event: NetworkToSelf,
     ) -> Vec<(Duration, NetworkLayerOutput)> {
         match event {
-            NetworkToSelf::Callback(callback_id) => todo!(),
+            NetworkToSelf::Callback(id) => {
+                ctx.forget_callback(id);
+                self.layer_impl.on_callback(&mut ctx.view(self.id), id)
+            }
         }
     }
 
-    fn handle_event_from_socket(
+    fn handle_event_from_transport(
         &mut self,
         ctx: &mut SimCtx,
         event: TransportToNetwork,
     ) -> Vec<(Duration, NetworkLayerOutput)> {
         let mut node_ctx: NetCtx = ctx.view(self.id);
         match event {
-            TransportToNetwork::Send(packet, dst_ip) => {
-                self.layer_impl
-                    .on_packet_from_socket(&mut node_ctx, packet, dst_ip)
-            }
-            TransportToNetwork::Error(err) => todo!(),
+            TransportToNetwork::Send(TransportToNetworkSend { packet, ips, proto }) => self
+                .layer_impl
+                .on_packet_from_transport(&mut node_ctx, packet, ips, proto),
+            TransportToNetwork::Error(err) => self
+                .layer_impl
+                .on_error_from_transport(&mut ctx.view(self.id), err),
         }
     }
 
-    fn handle_event_from_device(
+    fn handle_event_from_link(
         &mut self,
         ctx: &mut SimCtx,
         event: LinkToNetwork,
@@ -73,11 +78,15 @@ impl NetworkLayer {
         let mut node_ctx: NetCtx = ctx.view(self.id);
         match event {
             LinkToNetwork::Data(packet) => {
-                self.layer_impl.on_packet_from_device(&mut node_ctx, packet)
+                self.layer_impl.on_packet_from_link(&mut node_ctx, packet)
             }
+            LinkToNetwork::Error(err) => self
+                .layer_impl
+                .on_error_from_link(&mut ctx.view(self.id), err),
         }
     }
 
+    /// is to be used to cross communicate between various network protocols
     fn handle_event_from_network(
         &mut self,
         ctx: &mut SimCtx,
@@ -87,6 +96,29 @@ impl NetworkLayer {
     }
 
     fn sim_event(&self, ctx: &mut SimCtx, delay: Duration, event: NetworkLayerOutput) -> Event {
-        todo!()
+        let event_id = ctx.next_id();
+        let ts = ctx.now() + delay;
+        let event_type = match event {
+            NetworkLayerOutput::ToSelf(NetworkToSelf::Callback(id)) => {
+                ctx.register_callback(id, event_id);
+                EventType::ToNetwork(self.id, NetworkEvent::FromSelf(NetworkToSelf::Callback(id)))
+            }
+            NetworkLayerOutput::ToTransport(e, p) => {
+                let trans_id = ctx
+                    .node(self.node_id)
+                    .transport_id_from_protocol(p)
+                    .expect("A send event coming should mean the transport layer exists");
+                EventType::ToTransport(trans_id, TransportEvent::FromNetwork(self.id, e))
+            }
+            NetworkLayerOutput::ToNetwork(net_to_net, p) => {
+                let net_id = ctx
+                    .node(self.node_id)
+                    .network_id_from_protocol(p)
+                    .expect("TODO: see what to do if this is None");
+                EventType::ToNetwork(net_id, NetworkEvent::FromNetwork(self.id, net_to_net))
+            }
+            NetworkLayerOutput::ToLink(network_to_link, mac_address) => todo!(),
+        };
+        Event::new(event_id, ts, event_type)
     }
 }

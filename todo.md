@@ -23,3 +23,28 @@
 - [x] ~~`IpAddress::can_accept` is `todo!()` across IP families~~: returns false, like `conflicts_with`
 
 - [ ] TCP and UDP headers can only be wrapped once: `wrap` turns the pseudo-header sum in `checksum` into the final checksum, so wrapping the same header again gives a wrong one. Retransmissions must build a new header
+
+- [ ] App sending with tracked buffer space (agreed 2026-12-31), like ns-3: the app asks `ctx` and gets an immediate answer
+  - [x] ~~A way to give buffer space back~~: the impl returns `Sendable(conn, freed, partial)`, the transport wrapper adds it with `SimCtx::add_buffer_size`
+  - [x] ~~`Send(SendRequest)`~~: only the core can create or change one; no `Clone`
+  - [x] ~~`AppCtx::send_event(conn, &mut data, delay)`~~: takes what fits and uses up that space
+  - [x] ~~A way for apps to ask how much space is free~~: `AppCtx::sendable_space(conn)`
+  - [x] ~~`on_sendable(ctx, conn)` returns outputs like the other callbacks~~, `Writable` is now `Sendable(conn)`
+  - [x] ~~Write down when `Sendable` comes~~: once with `Connected`/`Accepted`, then whenever space is freed; see `docs/send-lifecycle.md`
+  - [x] ~~Remove `NoBufferSpace`~~
+  - [x] ~~Move the apps over~~: streams keep their own leftovers, timed senders skip a message that doesn't fit
+  - [x] ~~Update the core docs in `docs/`~~: new `docs/send-lifecycle.md`, the rest links to it
+  - A datagram larger than the whole buffer should get `MessageTooBig`; `send_event` only returns `None`, forever
+  - Not decided: `send_event` never schedules a send before an earlier one on the same connection (nor `Disconnect` before a send)
+
+- [ ] From the review on 2027-01-01, in this order; details and suggestions in `core-issues.md`. Proposals, not decided yet
+  - [ ] Remove the delay from outputs between layers, keep it on callbacks and the physical layer (12). Would also settle the "not decided" point above
+  - [ ] Check requests when they arrive, and don't panic on stale ones (13)
+  - [ ] Make the core runnable: constructors, a way to queue `Start`, a loopback transport as a test (18)
+  - [ ] Make the whole workspace compile again: `simwork-link`, `simwork-network`, and the modules in `simwork-transport` (18)
+  - [ ] First UDP exchange: steps 2 to 7 in `temp-transport-network-design.md` (18)
+  - [ ] `run_until(time)` (19) and a seeded random generator (9)
+  - [ ] `is_connected` returns `false` for a forgotten connection, other lookups return an `Option` (14)
+  - [ ] Remove cancelled events from the queue right away (15)
+  - [ ] Derive `Ord` on every id (16)
+  - [ ] One helper for the repeated arms in `ApplicationLayer::sim_event` (17)

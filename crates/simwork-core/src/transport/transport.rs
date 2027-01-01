@@ -5,11 +5,14 @@ use crate::{
     },
     context::{node::NodeId, sim::SimCtx},
     event::{Event, EventType},
-    network::id::NetworkLayerId,
+    network::{
+        events::{NetworkEvent, TransportToNetwork, TransportToNetworkSend},
+        id::NetworkLayerId,
+    },
     transport::{
         events::{
-            ApplicationToTransport, NetworkToTransport, SendRequest, TransportLayerEvent,
-            TransportLayerOutput, TransportToSelf,
+            ApplicationToTransport, NetworkToTransport, NetworkToTransportSend, SendRequest,
+            TransportEvent, TransportLayerOutput, TransportToSelf,
         },
         id::TransportLayerId,
         interface::TransportLayerImpl,
@@ -25,17 +28,17 @@ pub struct TransportLayer {
 }
 
 impl TransportLayer {
-    pub fn handle_event(&mut self, ctx: &mut SimCtx, event: TransportLayerEvent) -> Vec<Event> {
+    pub fn handle_event(&mut self, ctx: &mut SimCtx, event: TransportEvent) -> Vec<Event> {
         // send incoming requests to `socket_impl` and get the subsequent outputs
         let output_events = {
             match event {
-                TransportLayerEvent::FromApplication(_, event) => {
+                TransportEvent::FromApplication(_, event) => {
                     self.handle_event_from_application(ctx, event)
                 }
-                TransportLayerEvent::FromNetwork(net, event) => {
+                TransportEvent::FromNetwork(net, event) => {
                     self.handle_event_from_node(ctx, net, event)
                 }
-                TransportLayerEvent::FromSelf(event) => self.handle_event_from_self(ctx, event),
+                TransportEvent::FromSelf(event) => self.handle_event_from_self(ctx, event),
             }
         };
 
@@ -59,7 +62,7 @@ impl TransportLayer {
                     .expect("Creating a BindId should make it exist");
                 match self
                     .socket_impl
-                    .bind(&mut ctx.view(self.id), id, requested_ep)
+                    .on_bind_request(&mut ctx.view(self.id), id, requested_ep)
                 {
                     Ok(ep) => {
                         ctx.set_bind_bound(id, self.id, ep);
@@ -83,7 +86,10 @@ impl TransportLayer {
             }
             ApplicationToTransport::Listen(bind) => {
                 assert!(ctx.is_bound(bind), "Listen on a bind that is not bound");
-                match self.socket_impl.listen(&mut ctx.view(self.id), bind) {
+                match self
+                    .socket_impl
+                    .on_listen_request(&mut ctx.view(self.id), bind)
+                {
                     Ok(_) => {
                         vec![]
                     }
@@ -101,17 +107,20 @@ impl TransportLayer {
                     bind.is_some_and(|bind| ctx.is_bound(bind)),
                     "Connect on a bind that is not bound"
                 );
-                self.socket_impl.connect(&mut ctx.view(self.id), conn)
+                self.socket_impl
+                    .on_connect_request(&mut ctx.view(self.id), conn)
             }
-            ApplicationToTransport::Send(SendRequest { conn, data }) => {
-                self.socket_impl.send(&mut ctx.view(self.id), conn, data)
-            }
-            ApplicationToTransport::Disconnect(conn) => {
-                self.socket_impl.disconnect(&mut ctx.view(self.id), conn)
-            }
+            ApplicationToTransport::Send(SendRequest { conn, data }) => self
+                .socket_impl
+                .on_send_request(&mut ctx.view(self.id), conn, data),
+            ApplicationToTransport::Disconnect(conn) => self
+                .socket_impl
+                .on_disconnect_request(&mut ctx.view(self.id), conn),
             ApplicationToTransport::Unbind(bind) => {
                 assert!(ctx.is_bound(bind), "Unbind on a bind that is not bound");
-                let e = self.socket_impl.unbind(&mut ctx.view(self.id), bind);
+                let e = self
+                    .socket_impl
+                    .on_unbind_request(&mut ctx.view(self.id), bind);
                 ctx.set_bind_unbound(bind);
                 e
             }
@@ -120,12 +129,17 @@ impl TransportLayer {
 
     fn handle_event_from_node(
         &mut self,
-        _ctx: &mut SimCtx,
-        _node: NetworkLayerId,
+        ctx: &mut SimCtx,
+        node: NetworkLayerId,
         event: NetworkToTransport,
     ) -> Vec<(Duration, TransportLayerOutput)> {
         match event {
-            NetworkToTransport::Data(_, _, _) => todo!(),
+            NetworkToTransport::Data(NetworkToTransportSend { packet, ips }) => self
+                .socket_impl
+                .on_receive(&mut ctx.view(self.id), ips, packet),
+            NetworkToTransport::Error(err) => self
+                .socket_impl
+                .on_network_error(&mut ctx.view(self.id), err),
         }
     }
 
@@ -213,10 +227,28 @@ impl TransportLayer {
                 ctx.register_callback(id, event_id);
                 EventType::ToTransport(
                     self.id,
-                    TransportLayerEvent::FromSelf(TransportToSelf::Callback(id)),
+                    TransportEvent::FromSelf(TransportToSelf::Callback(id)),
                 )
             }
-            TransportLayerOutput::ToNetwork(transport_to_network) => todo!(),
+            TransportLayerOutput::ToNetwork(TransportToNetwork::Send(TransportToNetworkSend {
+                packet,
+                ips,
+                proto,
+            })) => {
+                let net = ctx
+                    .node(self.node_id)
+                    .network_id_from_ip_addr(ips.remote)
+                    .expect("A send event coming should mean the network layer exists");
+                EventType::ToNetwork(
+                    net,
+                    NetworkEvent::FromTransport(
+                        self.id,
+                        TransportToNetwork::Send(TransportToNetworkSend { packet, ips, proto }),
+                    ),
+                )
+            }
+
+            TransportLayerOutput::ToNetwork(TransportToNetwork::Error(_)) => todo!(),
         };
         Event::new(event_id, ts, event_type)
     }

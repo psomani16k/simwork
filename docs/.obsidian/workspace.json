@@ -13,15 +13,15 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "network-layer.md",
-                "mode": "preview",
+                "file": "README.md",
+                "mode": "source",
                 "source": false,
                 "backlinks": null,
                 "propertiesDisplay": null,
                 "inlineTitle": null
               },
               "icon": "lucide-file",
-              "title": "network-layer"
+              "title": "README"
             }
           }
         ]
@@ -86,8 +86,7 @@
       }
     ],
     "direction": "horizontal",
-    "width": 300,
-    "collapsed": true
+    "width": 300
   },
   "right": {
     "id": "ac8a84c425ba39fa",
@@ -191,11 +190,28 @@
   },
   "active": "0d68ec40d148eab2",
   "lastOpenFiles": [
+    "util/id-generator.md",
+    "util/endpoint.md",
+    "util/duration.md",
+    "util/README.md",
+    "README.md",
+    "util/network-layer-protocol.md",
+    "util/transport-layer-protocol.md",
+    "util/port.md",
+    "util/mac-address.md",
+    "util/ip-address.md",
+    "util/ipv6-address.md",
+    "util/ipv4-address.md",
+    "util/bandwidth.md",
+    "util/size.md",
+    "util/sim-time.md",
+    "util",
+    "simulator.md",
+    "packets.md",
+    "network-layer.md",
     "connection-lifecycle.md",
     "context.md",
     "network-layer.md~",
-    "README.md",
-    "simulator.md",
     "endpoint-listen-lifecycle.md",
     "endpoint-bind-lifecycle.md",
     "endpoint-listen-lifecycle.md.tmp.24904.4fc419e226d1"

@@ -3,7 +3,7 @@ use crate::{
     link::{events::LinkEvent, id::LinkLayerId},
     network::{events::NetworkEvent, id::NetworkLayerId},
     physical::{events::PhysicalEvent, id::PhysicalLayerId},
-    transport::{events::TransportLayerEvent, id::TransportLayerId},
+    transport::{events::TransportEvent, id::TransportLayerId},
 };
 use simwork_util::{id::Id, time::SimTime};
 
@@ -54,7 +54,7 @@ impl From<Id> for EventId {
 #[derive(Debug)]
 pub enum EventType {
     ToApplication(ApplicationLayerId, ApplicationEvent),
-    ToTransport(TransportLayerId, TransportLayerEvent),
+    ToTransport(TransportLayerId, TransportEvent),
     ToNetwork(NetworkLayerId, NetworkEvent),
     ToLink(LinkLayerId, LinkEvent),
     ToPhysical(PhysicalLayerId, PhysicalEvent),
