@@ -2,7 +2,6 @@ use super::connection::ConnectionBuffer;
 use crate::{
     context::{
         bind::{BindId, BindLookup, BindState},
-        callback::{CallbackId, CancelCallback},
         connection::{ConnectionId, ConnectionLookup, ConnectionMetadata},
         node::NodeId,
         view::ViewCtx,
@@ -114,12 +113,6 @@ impl TranCtx<'_> {
             ))),
             false => Err(packet),
         }
-    }
-}
-
-impl CancelCallback for TranCtx<'_> {
-    fn cancel_callback(&mut self, id: CallbackId) {
-        self.sim_ctx.cancel_callback(id);
     }
 }
 
