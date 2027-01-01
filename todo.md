@@ -37,6 +37,11 @@
   - A datagram larger than the whole buffer should get `MessageTooBig`; `send_event` only returns `None`, forever
   - Not decided: `send_event` never schedules a send before an earlier one on the same connection (nor `Disconnect` before a send)
 
+- [ ] Lock `NetworkToNetwork` sends like the transport <-> network ones: a struct with `pub(crate)` fields, and a `NetCtx` function that checks the other layer exists as the only way to create one. Later, once it's clear what ARP and IPv4 send each other
+  - Until then the network wrapper's `expect` catches a missing layer
+
+- [ ] Transport <-> network errors: `IpPair` in `PortUnreachable` and its `todo!()` in the transport wrapper; reasons, `IpPair` and the quoted bytes in `NetworkToTransport::Error`
+
 - [ ] From the review on 2027-01-01, in this order; details and suggestions in `core-issues.md`. Proposals, not decided yet
   - [ ] Remove the delay from outputs between layers, keep it on callbacks and the physical layer (12). Would also settle the "not decided" point above
   - [ ] Check requests when they arrive, and don't panic on stale ones (13)

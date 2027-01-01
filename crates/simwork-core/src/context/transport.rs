@@ -15,7 +15,7 @@ use crate::{
 };
 use simwork_packet::Packet;
 use simwork_util::{
-    address::{Endpoint, IpAddress},
+    address::Endpoint,
     protocols::{NetworkLayerProtocol, TransportLayerProtocol},
 };
 
@@ -83,24 +83,18 @@ impl TranCtx<'_> {
         &self,
         packet: Packet,
         conn: ConnectionId,
-        transport_proto: TransportLayerProtocol,
     ) -> Result<TransportLayerOutput, Packet> {
         let local = self.local_endpoint_from_conn(conn);
         let remote = self.remote_endpoint_from_conn(conn);
-        let proto = remote.ip().network_layer_protocol();
-        match self.has_network(proto) {
-            true => Ok(TransportLayerOutput::ToNetwork(TransportToNetwork::Send(
-                TransportToNetworkSend {
-                    packet,
-                    ips: IpPair {
-                        local: local.ip(),
-                        remote: remote.ip(),
-                    },
-                    proto: transport_proto,
-                },
-            ))),
-            false => Err(packet),
-        }
+        let trans_proto = TransportLayerProtocol::from(local);
+        self.send_to_network_with_ip_pair(
+            packet,
+            IpPair {
+                local: local.ip(),
+                remote: remote.ip(),
+            },
+            trans_proto,
+        )
     }
 
     pub fn send_to_network_with_ip_pair(

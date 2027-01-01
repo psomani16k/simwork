@@ -5,7 +5,7 @@ use crate::transport::events::IpPair;
 use crate::transport::id::TransportLayerId;
 use crate::{link::events::NetworkToLink, transport::events::NetworkToTransport};
 use simwork_packet::Packet;
-use simwork_util::address::{Endpoint, IpAddress, MacAddress};
+use simwork_util::address::{Endpoint, MacAddress};
 use simwork_util::protocols::{NetworkLayerProtocol, TransportLayerProtocol};
 
 #[derive(Debug)]
@@ -56,5 +56,6 @@ pub enum NetworkLayerOutput {
     ToSelf(NetworkToSelf),
     ToTransport(NetworkToTransport, TransportLayerProtocol),
     ToNetwork(NetworkToNetwork, NetworkLayerProtocol),
+    /// (event, MAC of our own link to send on)
     ToLink(NetworkToLink, MacAddress),
 }

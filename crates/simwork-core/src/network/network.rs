@@ -9,7 +9,7 @@ use crate::{
         id::NetworkLayerId,
         interface::NetworkLayerImpl,
     },
-    transport::events::{NetworkToTransport, TransportEvent},
+    transport::events::TransportEvent,
 };
 use simwork_util::duration::Duration;
 
@@ -114,7 +114,7 @@ impl NetworkLayer {
                 let net_id = ctx
                     .node(self.node_id)
                     .network_id_from_protocol(p)
-                    .expect("TODO: see what to do if this is None");
+                    .expect("Node has no layer for this network protocol");
                 EventType::ToNetwork(net_id, NetworkEvent::FromNetwork(self.id, net_to_net))
             }
             NetworkLayerOutput::ToLink(network_to_link, mac_address) => todo!(),

@@ -1,6 +1,9 @@
 use crate::{
     context::{node::NodeId, view::ViewCtx},
-    network::{events::NetworkLayerOutput, id::NetworkLayerId},
+    network::{
+        events::NetworkLayerOutput,
+        id::NetworkLayerId,
+    },
     transport::events::{IpPair, NetworkToTransport, NetworkToTransportSend},
 };
 use simwork_packet::Packet;
@@ -31,9 +34,9 @@ impl NetCtx<'_> {
 
     pub fn send_to_transport(
         &self,
-        transport: TransportLayerProtocol,
-        ips: IpPair,
         packet: Packet,
+        ips: IpPair,
+        transport: TransportLayerProtocol,
     ) -> Result<NetworkLayerOutput, Packet> {
         match self.has_transport(transport) {
             true => Ok(NetworkLayerOutput::ToTransport(
