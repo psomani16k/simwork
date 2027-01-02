@@ -226,7 +226,6 @@ impl ApplicationLayer {
                     }
                 }
                 ApplicationOutput::ToSelf(ApplicationToSelf::Callback(callback_id)) => {
-                    let event_id = ctx.next_id();
                     ctx.register_callback(callback_id, event_id);
                     EventType::ToApplication(
                         self.id,
