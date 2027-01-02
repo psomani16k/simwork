@@ -104,184 +104,138 @@ impl ApplicationLayer {
     }
 
     fn sim_event(&self, ctx: &mut SimCtx, delay: Duration, event: ApplicationOutput) -> Event {
+        let event_id = ctx.next_id();
         let ts = ctx.now() + delay;
-        let event = match event {
-            ApplicationOutput::ToTransport(ApplicationToTransport::Bind(id)) => {
-                let sock = ctx
-                    .transport_for_bind(id)
-                    .expect("Creating a BindId should make it exist");
-                Event::new(
-                    ctx.next_id(),
-                    ts,
+        let event =
+            match event {
+                ApplicationOutput::ToTransport(ApplicationToTransport::Bind(id)) => {
+                    let sock = ctx
+                        .transport_for_bind(id)
+                        .expect("Creating a BindId should make it exist");
                     EventType::ToTransport(
                         sock,
                         TransportEvent::FromApplication(self.id, ApplicationToTransport::Bind(id)),
-                    ),
-                )
-            }
-            ApplicationOutput::ToTransport(ApplicationToTransport::Listen(bind)) => {
-                let trans_id = ctx.transport_for_bind(bind).filter(|_| ctx.is_bound(bind));
-                if let Some(trans) = trans_id {
-                    Event::new(
-                        ctx.next_id(),
-                        ts,
+                    )
+                }
+                ApplicationOutput::ToTransport(ApplicationToTransport::Listen(bind)) => {
+                    let trans_id = ctx.transport_for_bind(bind).filter(|_| ctx.is_bound(bind));
+                    if let Some(trans) = trans_id {
                         EventType::ToTransport(
                             trans,
                             TransportEvent::FromApplication(
                                 self.id,
                                 ApplicationToTransport::Listen(bind),
                             ),
-                        ),
-                    )
-                } else {
-                    Event::new(
-                        ctx.next_id(),
-                        ts,
+                        )
+                    } else {
                         EventType::ToApplication(
                             self.id,
                             ApplicationEvent::FromSelf(ApplicationToSelf::Error(
                                 ApplicationErr::Bind(bind, BindErr::BadBind),
                             )),
-                        ),
-                    )
+                        )
+                    }
                 }
-            }
-            ApplicationOutput::ToTransport(ApplicationToTransport::Connect(conn)) => {
-                // the conn outlives an `Unbind` until it is disconnected
-                let trans_id = ctx
-                    .connections
-                    .get(&conn)
-                    .filter(|md| ctx.is_bound(md.bind))
-                    .and_then(|_| ctx.transport_for_conn(conn));
-                if let Some(trans) = trans_id {
-                    Event::new(
-                        ctx.next_id(),
-                        ts,
+                ApplicationOutput::ToTransport(ApplicationToTransport::Connect(conn)) => {
+                    // the conn outlives an `Unbind` until it is disconnected
+                    let trans_id = ctx
+                        .connections
+                        .get(&conn)
+                        .filter(|md| ctx.is_bound(md.bind))
+                        .and_then(|_| ctx.transport_for_conn(conn));
+                    if let Some(trans) = trans_id {
                         EventType::ToTransport(
                             trans,
                             TransportEvent::FromApplication(
                                 self.id,
                                 ApplicationToTransport::Connect(conn),
                             ),
-                        ),
-                    )
-                } else {
-                    Event::new(
-                        ctx.next_id(),
-                        ts,
+                        )
+                    } else {
                         EventType::ToApplication(
                             self.id,
                             ApplicationEvent::FromSelf(ApplicationToSelf::Error(
                                 ApplicationErr::Connection(conn, ConnectionErr::BadConnection),
                             )),
-                        ),
-                    )
+                        )
+                    }
                 }
-            }
-            ApplicationOutput::ToTransport(ApplicationToTransport::Send(SendRequest {
-                conn,
-                data,
-            })) => {
-                // the conn outlives an `Unbind` until it is disconnected
-                let trans_id = ctx
-                    .connections
-                    .get(&conn)
-                    .filter(|md| ctx.is_bound(md.bind))
-                    .and_then(|_| ctx.transport_for_conn(conn));
-                if let Some(trans) = trans_id {
-                    Event::new(
-                        ctx.next_id(),
-                        ts,
+                ApplicationOutput::ToTransport(ApplicationToTransport::Send(SendRequest {
+                    conn,
+                    data,
+                })) => {
+                    // the conn outlives an `Unbind` until it is disconnected
+                    let trans_id = ctx
+                        .connections
+                        .get(&conn)
+                        .filter(|md| ctx.is_bound(md.bind))
+                        .and_then(|_| ctx.transport_for_conn(conn));
+                    if let Some(trans) = trans_id {
                         EventType::ToTransport(
                             trans,
                             TransportEvent::FromApplication(
                                 self.id,
                                 ApplicationToTransport::Send(SendRequest { conn, data }),
                             ),
-                        ),
-                    )
-                } else {
-                    Event::new(
-                        ctx.next_id(),
-                        ts,
+                        )
+                    } else {
                         EventType::ToApplication(
                             self.id,
                             ApplicationEvent::FromSelf(ApplicationToSelf::Error(
                                 ApplicationErr::Connection(conn, ConnectionErr::BadConnection),
                             )),
-                        ),
-                    )
+                        )
+                    }
                 }
-            }
-            ApplicationOutput::ToTransport(ApplicationToTransport::Disconnect(conn)) => {
-                let trans_id = ctx.transport_for_conn(conn);
-                if let Some(trans) = trans_id {
-                    Event::new(
-                        ctx.next_id(),
-                        ts,
+                ApplicationOutput::ToTransport(ApplicationToTransport::Disconnect(conn)) => {
+                    let trans_id = ctx.transport_for_conn(conn);
+                    if let Some(trans) = trans_id {
                         EventType::ToTransport(
                             trans,
                             TransportEvent::FromApplication(
                                 self.id,
                                 ApplicationToTransport::Disconnect(conn),
                             ),
-                        ),
-                    )
-                } else {
-                    Event::new(
-                        ctx.next_id(),
-                        ts,
+                        )
+                    } else {
                         EventType::ToApplication(
                             self.id,
                             ApplicationEvent::FromSelf(ApplicationToSelf::Error(
                                 ApplicationErr::Connection(conn, ConnectionErr::BadConnection),
                             )),
-                        ),
-                    )
+                        )
+                    }
                 }
-            }
-            ApplicationOutput::ToTransport(ApplicationToTransport::Unbind(bind)) => {
-                let trans_id = ctx.transport_for_bind(bind).filter(|_| ctx.is_bound(bind));
-                if let Some(trans) = trans_id {
-                    Event::new(
-                        ctx.next_id(),
-                        ts,
+                ApplicationOutput::ToTransport(ApplicationToTransport::Unbind(bind)) => {
+                    let trans_id = ctx.transport_for_bind(bind).filter(|_| ctx.is_bound(bind));
+                    if let Some(trans) = trans_id {
                         EventType::ToTransport(
                             trans,
                             TransportEvent::FromApplication(
                                 self.id,
                                 ApplicationToTransport::Unbind(bind),
                             ),
-                        ),
-                    )
-                } else {
-                    Event::new(
-                        ctx.next_id(),
-                        ts,
+                        )
+                    } else {
                         EventType::ToApplication(
                             self.id,
                             ApplicationEvent::FromSelf(ApplicationToSelf::Error(
                                 ApplicationErr::Bind(bind, BindErr::BadBind),
                             )),
-                        ),
-                    )
+                        )
+                    }
                 }
-            }
-            ApplicationOutput::ToSelf(ApplicationToSelf::Callback(callback_id)) => {
-                let event_id = ctx.next_id();
-                ctx.register_callback(callback_id, event_id);
-                Event::new(
-                    event_id,
-                    ts,
+                ApplicationOutput::ToSelf(ApplicationToSelf::Callback(callback_id)) => {
+                    let event_id = ctx.next_id();
+                    ctx.register_callback(callback_id, event_id);
                     EventType::ToApplication(
                         self.id,
                         ApplicationEvent::FromSelf(ApplicationToSelf::Callback(callback_id)),
-                    ),
-                )
-            }
-            ApplicationOutput::ToSelf(ApplicationToSelf::Error(e)) => todo!(),
-        };
+                    )
+                }
+                ApplicationOutput::ToSelf(ApplicationToSelf::Error(e)) => todo!(),
+            };
         // vec![(ts, event)]
-        event
+        Event::new(event_id, ts, event)
     }
 }
