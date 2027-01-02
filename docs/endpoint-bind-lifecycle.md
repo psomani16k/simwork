@@ -4,7 +4,7 @@ How an application binds an endpoint and gives it up again: what happens on each
 state changes. Listening comes after, see [Listen lifecycle](endpoint-listen-lifecycle.md)
 and [Connection lifecycle](connection-lifecycle.md). The overview is in [README](README.md).
 
-Describes the working tree on 2027-01-01. The outcomes marked "run" were checked by running them in a
+Describes the working tree on 2027-01-02. The outcomes marked "run" were checked by running them in a
 scratch copy with test impls. The rest is traced from the source.
 
 | Mark | Meaning |
@@ -187,5 +187,5 @@ step 2 catches it.
 
 1. `Failed` entries stay in `binds` for the whole run. So does a bind that was created but never sent as `Bind`.
 2. The impl can't check whether an IP is local yet. That needs the network layer's addresses, see
-   [Network layer](network-layer.md#addresses-and-routes).
+   [Network layer](network-layer.md#addresses-routes-and-neighbours).
 3. Nothing can queue the first event, so `Start` never reaches an application.

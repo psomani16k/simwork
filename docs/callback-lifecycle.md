@@ -3,7 +3,7 @@
 Callbacks are timers. An impl asks to be called back after some time, and can cancel that before it
 happens.
 
-Describes the working tree on 2027-01-01. Outcomes marked "run" were checked in a scratch copy.
+Describes the working tree on 2027-01-02. Outcomes marked "run" were checked in a scratch copy.
 
 | Mark | Meaning |
 | ---- | ------- |
@@ -13,12 +13,13 @@ Describes the working tree on 2027-01-01. Outcomes marked "run" were checked in 
 
 All paths are under `crates/simwork-core/src/`.
 
-| Layer          | Schedule                   | Cancel                            |
-| -------------- | -------------------------- | --------------------------------- |
-| application    | ✅                         | ✅                                |
-| transport      | ✅                         | ✅                                |
-| network        | ✅ run                     | ✅ run                            |
-| link, physical | ❌ no `Callback` event yet | ✅ but there is nothing to cancel |
+| Layer       | Schedule                   | Cancel                            |
+| ----------- | -------------------------- | --------------------------------- |
+| application | ✅                         | ✅                                |
+| transport   | ✅                         | ✅                                |
+| network     | ✅ run                     | ✅ run                            |
+| link        | ✅ run                     | ✅ run                            |
+| physical    | ❌ no `Callback` event yet | ✅ but there is nothing to cancel |
 
 ## Using them
 
@@ -31,9 +32,9 @@ vec![(delay, ApplicationOutput::ToSelf(ApplicationToSelf::Callback(id)))]
 ctx.cancel_callback(id);
 ```
 
-A transport returns `TransportLayerOutput::ToSelf(TransportToSelf::Callback(id))` instead, and a network layer
-`NetworkLayerOutput::ToSelf(NetworkToSelf::Callback(id))`. When the time comes, `on_callback(ctx, id)` runs. The
-impl remembers what each id was for.
+The other layers return their own type instead, for example `TransportLayerOutput::ToSelf(TransportToSelf::Callback(id))`
+or `LinkLayerOutput::ToSelf(LinkToSelf::Callback(id))`. When the time comes, `on_callback(ctx, id)` runs. The impl
+remembers what each id was for.
 
 ## How it works
 
@@ -71,7 +72,8 @@ The entry is forgotten before `on_callback` runs, so the same id can be schedule
 
 ## Outcomes
 
-Firing, cancelling, scheduling again and scheduling twice were also run for the network layer.
+Firing, cancelling and scheduling twice were also run for the network and link layers, scheduling again for the network
+layer.
 
 | Condition                                                    | Result                                        | Status            |
 | ------------------------------------------------------------ | --------------------------------------------- | ----------------- |

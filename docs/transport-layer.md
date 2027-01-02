@@ -3,7 +3,7 @@
 What `TransportLayer` does with each event, what a `TransportLayerImpl` has to do, and how replies find
 their application.
 
-Describes the working tree on 2027-01-01. Outcomes marked "run" were checked in a scratch copy, the rest is
+Describes the working tree on 2027-01-02. Outcomes marked "run" were checked in a scratch copy, the rest is
 traced from the source.
 
 | Mark | Meaning |
@@ -109,6 +109,7 @@ match ctx.send_to_network_for_conn(packet, conn) {
 - **Without a connection**, such as for a TCP reset, use `send_to_network_with_ip_pair(packet, ips, proto)`.
 - **In `on_receive`, `ips.local` is our own address.** Pass the same pair back to answer.
 - **Checksums are the impl's job**, in both directions. They cover both addresses in the pair.
+- **The protocol must be the impl's own.** The wrapper compares it with `protocol()` and panics on another one (run).
 
 The details and all outcomes are in
 [Network layer](network-layer.md#packets-between-transport-and-network).

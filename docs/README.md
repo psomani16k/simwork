@@ -4,18 +4,18 @@
 shared state, and one wrapper per network layer. The protocols themselves (TCP, IPv4, Ethernet and so on)
 live in other crates and plug in through traits.
 
-These docs are for people working inside the crate. They describe the working tree on 2027-01-01. All
+These docs are for people working inside the crate. They describe the working tree on 2027-01-02. All
 paths are under `crates/simwork-core/src/`.
 
 ## Layers
 
-| Layer       | Wrapper            | Trait to implement   | Status                                     |
-| ----------- | ------------------ | -------------------- | ------------------------------------------ |
-| application | `ApplicationLayer` | `ApplicationImpl`    | ✅                                         |
-| transport   | `TransportLayer`   | `TransportLayerImpl` | ✅ packets and requests, ❌ network errors |
-| network     | `NetworkLayer`     | `NetworkLayerImpl`   | ✅ towards the transport, ❌ towards links |
-| link        | `LinkLayer`        | `LinkLayerImpl`      | ❌ calls the impl, can't send its outputs  |
-| physical    | `PhysicalLayer`    | `PhysicalLayerImpl`  | ❌ same                                    |
+| Layer       | Wrapper            | Trait to implement   | Status                                                    |
+| ----------- | ------------------ | -------------------- | --------------------------------------------------------- |
+| application | `ApplicationLayer` | `ApplicationImpl`    | ✅                                                        |
+| transport   | `TransportLayer`   | `TransportLayerImpl` | ✅ packets and requests, ❌ network errors                |
+| network     | `NetworkLayer`     | `NetworkLayerImpl`   | ✅ packets, ❌ errors and messages between network layers |
+| link        | `LinkLayer`        | `LinkLayerImpl`      | ✅ towards the network layer, ❌ towards the channel      |
+| physical    | `PhysicalLayer`    | `PhysicalLayerImpl`  | ❌ calls the impl, can't send its outputs                 |
 
 ## Wrapper and impl
 
@@ -26,8 +26,8 @@ Every layer is split in two:
 - The **wrapper** does everything else. It receives events, calls the impl, updates the shared state,
   finds out who each output is for, and turns it into an `Event`.
 
-An impl never sees an event, a queue or another layer's id. That keeps protocols small, and it means the
-rules every protocol must follow are enforced in one place.
+An impl never sees an event, a queue or a layer id. It names other layers by protocol, and links by MAC address. That
+keeps protocols small, and it means the rules every protocol must follow are enforced in one place.
 
 ## The path of one event
 
@@ -87,6 +87,7 @@ Layers never call each other. Everything between them goes through the queue, ev
 | [Send lifecycle](send-lifecycle.md)              | sending, and the free space in the send buffer         |
 | [Callback lifecycle](callback-lifecycle.md)      | timers: schedule, fire, cancel                         |
 | [Network layer](network-layer.md)                | packets to and from the transport, and what is missing |
+| [Link and physical layers](link-layer.md)        | packets to and from the network layer, and channels    |
 | [Packets](packets.md)                            | `simwork-packet`: building and reading packets         |
 | [Basic types](util/README.md)                    | `simwork-util`: time, sizes, addresses, ids            |
 | [Applications](applications/README.md)           | `simwork-applications`: the ready-made apps            |
@@ -98,11 +99,10 @@ Start with Simulator and Context. The lifecycle docs build on both.
 A simulation can't be run from outside the crate:
 
 - Nothing builds one. The wrappers have no constructors, layers can't be added to a `Sim`, and a `Node` only accepts
-  transports.
+  transports and network layers, no links.
 - Nothing queues the first event, so no application receives `Start`.
 - Connections can't be created: both `new_connection` methods stop at `local: todo!()`.
-- No packet leaves its node. The network layer can't send to a link, and `sim_event` is `todo!()` in the link and
-  physical wrappers.
+- No packet leaves its node. It gets as far as the link, which can't send to its channel yet.
 
 Outcomes marked "run" in these docs come from a scratch copy of the crate with these gaps patched, using
 test apps and a loopback transport. The crate itself has no tests yet. Smaller open items are in

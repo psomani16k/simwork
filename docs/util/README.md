@@ -3,7 +3,7 @@
 The basic types every other crate uses: time, amounts of data, addresses, protocols and ids. It depends on nothing, not
 even another simwork crate.
 
-These docs describe the working tree on 2027-01-01. The examples and panics were run against the public API. All paths
+These docs describe the working tree on 2027-01-02. The examples and panics were run against the public API. All paths
 are under `crates/simwork-util/src/`.
 
 | Type                                                    | Is                                         | File           |
@@ -14,8 +14,8 @@ are under `crates/simwork-util/src/`.
 | [`Bandwidth`](bandwidth.md)                             | data per second                            | `bandwidth.rs` |
 | [`Ipv4Address`](ipv4-address.md)                        | 4 bytes                                    | `address.rs`   |
 | [`Ipv6Address`](ipv6-address.md)                        | 16 bytes                                   | `address.rs`   |
-| [`IpAddress`](ip-address.md)                            | either of the two                          | `address.rs`   |
-| [`MacAddress`](mac-address.md)                          | 6 bytes, names a link                      | `address.rs`   |
+| [`IpAddress`](ip-address.md)                            | either of the two; also `IpPair`           | `address.rs`   |
+| [`MacAddress`](mac-address.md)                          | 6 bytes, names a link; also `MacPair`      | `address.rs`   |
 | [`Port`](port.md)                                       | a TCP or UDP port                          | `address.rs`   |
 | [`Endpoint`](endpoint.md)                               | IP address and port                        | `address.rs`   |
 | [`TransportLayerProtocol`](transport-layer-protocol.md) | TCP or UDP                                 | `protocols.rs` |

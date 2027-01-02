@@ -63,7 +63,7 @@
   - [ ] Check requests when they arrive, and don't panic on stale ones (13)
   - [ ] Make the core runnable: constructors, a way to queue `Start`, a loopback transport as a test (18)
   - [ ] Make the whole workspace compile again: `simwork-link`, `simwork-network`, and the modules in `simwork-transport` (18)
-  - [ ] First UDP exchange: steps 2 to 7 in `temp-transport-network-design.md` (18)
+  - [ ] First UDP exchange: see "Order of work" in `docs/network-layer.md` (18)
   - [ ] `run_until(time)` (19) and a seeded random generator (9)
   - [ ] `is_connected` returns `false` for a forgotten connection, other lookups return an `Option` (14)
   - [ ] Remove cancelled events from the queue right away (15)

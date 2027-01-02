@@ -38,6 +38,17 @@ It holds an [`Ipv4Address`](ipv4-address.md) or an [`Ipv6Address`](ipv6-address.
 
 These are meant for transport impls, in `on_bind_request` and when looking for the bind a packet belongs to. Nothing calls them yet.
 
+## `IpPair`
+
+The two addresses of a packet, seen from one machine. Both fields are public:
+
+| Field    | Is                                                   |
+| -------- | ---------------------------------------------------- |
+| `local`  | our own address, for sent and received packets alike |
+| `remote` | the other side's address                             |
+
+Nothing checks that both have the same version. See [Network layer](../network-layer.md#ippair) for how it is used.
+
 ## Good to know
 
 - All IPv4 addresses sort before all IPv6 ones.

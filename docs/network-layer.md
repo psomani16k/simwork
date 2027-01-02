@@ -1,11 +1,12 @@
 # Network layer
 
 What `NetworkLayer` does with each event, how packets travel between it and the transport layer, and what is
-still missing below it.
+still missing.
 
-For the layer above, see [Transport layer](transport-layer.md).
+For the layer above, see [Transport layer](transport-layer.md). Packets to and from a link are explained in
+[Link and physical layers](link-layer.md#packets-between-network-and-link).
 
-Describes the working tree on 2027-01-01. Outcomes marked "run" were checked in a scratch copy with test impls, the
+Describes the working tree on 2027-01-02. Outcomes marked "run" were checked in a scratch copy with test impls, the
 rest is traced from the source.
 
 | Mark | Meaning               |
@@ -31,7 +32,7 @@ flowchart TB
     subgraph Node
         TCP & UDP <-->|packets| IPv4 & IPv6
         IPv4 <-.->|NetworkToNetwork ❌| ARP
-        IPv4 & IPv6 & ARP -.-|❌| Link
+        IPv4 & IPv6 & ARP <-->|packets| Link
     end
     Link -.-|❌| Channel[Physical channel]
 ```
@@ -44,7 +45,7 @@ Solid lines work today.
 | ---------------------- | -------------------------- | --------------------------------------- |
 | `FromTransport(Send)`  | `on_packet_from_transport` | ✅ run                                  |
 | `FromTransport(Error)` | `on_error_from_transport`  | handled, but nothing can send it yet ❌ |
-| `FromLink(Data)`       | `on_packet_from_link`      | handled ✅ run, but no link sends it ❌ |
+| `FromLink(Data)`       | `on_packet_from_link`      | ✅ run                                  |
 | `FromLink(Error)`      | `on_error_from_link`       | `LinkToNetworkErr` has no variants yet  |
 | `FromSelf(Callback)`   | `on_callback`              | ✅ run; the callback is forgotten first |
 | `FromNetwork(..)`      | nothing yet                | `NetworkToNetwork` has no variants yet  |
@@ -53,14 +54,15 @@ Every method returns a list of `(Duration, NetworkLayerOutput)`.
 
 ## Outputs going out
 
-| Output                           | Goes to                                         | Status       |
-| -------------------------------- | ----------------------------------------------- | ------------ |
-| `ToSelf(Callback(id))`           | this layer, after the delay                     | ✅ run       |
-| `ToTransport(message, protocol)` | the node's transport for that protocol          | ✅ run       |
-| `ToNetwork(message, protocol)`   | the node's network layer for that protocol      | ✅           |
-| `ToLink(message, mac)`           | the link with that MAC, which is one of our own | 💥 `todo!()` |
+| Output                           | Goes to                                         | Status |
+| -------------------------------- | ----------------------------------------------- | ------ |
+| `ToSelf(Callback(id))`           | this layer, after the delay                     | ✅ run |
+| `ToTransport(message, protocol)` | the node's transport for that protocol          | ✅ run |
+| `ToNetwork(message, protocol)`   | the node's network layer for that protocol      | ✅     |
+| `ToLink(message, mac)`           | the link with that MAC, which is one of our own | ✅ run |
 
-An impl names a protocol, never a layer id. The wrapper finds the layer through `Node`.
+An impl names a protocol or one of its links' MAC addresses, never a layer id. The wrapper finds the layer through
+`Node`.
 
 ## Packets between transport and network
 
@@ -93,7 +95,7 @@ sequenceDiagram
 Both directions carry the two addresses:
 
 ```rust
-// transport/events.rs
+// simwork-util, address.rs
 pub struct IpPair {
     pub local: IpAddress,     // this node's address
     pub remote: IpAddress,    // the other side's address
@@ -145,6 +147,9 @@ impl has already moved on. Giving the packet back matters for IP: an ICMP error 
 
 `has_network(protocol)` and `has_transport(protocol)` only do the check.
 
+The transport wrapper also asserts that `proto` is the protocol of the impl that sends. Otherwise a UDP packet could go
+out labelled as TCP, and only fail on the receiving machine.
+
 ### Only the core creates them
 
 `TransportToNetworkSend` and `NetworkToTransportSend` have fields that are private to the crate, so an impl can't build
@@ -153,28 +158,28 @@ bug in the core. An app's [`Send`](send-lifecycle.md#only-the-core-creates-a-sen
 
 ### Outcomes
 
-| Condition                                                     | Result                                                     | Status |
-| ------------------------------------------------------------- | ---------------------------------------------------------- | ------ |
-| transport sends on a connection                               | `on_packet_from_transport` with its addresses              | ✅ run |
-| transport sends with an `IpPair`                              | the same                                                   | ✅ run |
-| network layer sends up                                        | `on_receive` with the same addresses                       | ✅ run |
-| node has no network layer for the remote address              | `Err(packet)`                                              | ✅ run |
-| node has no transport for the protocol                        | `Err(packet)`                                              | ✅ run |
-| `local` is IPv6 and `remote` is IPv4, or the other way around | not noticed; `remote` decides which layer gets it          | ⚠️ run |
-| `send_to_network_for_conn` on a connection that is forgotten  | panics, like every [lookup](context.md#lookups-that-panic) | 💥 run |
-| transport returns `ToNetwork(Error(..))`                      | `todo!()`                                                  | 💥 run |
-| network layer returns `ToLink(..)`                            | `todo!()`                                                  | 💥 run |
+| Condition                                                     | Result                                                     | Status            |
+| ------------------------------------------------------------- | ---------------------------------------------------------- | ----------------- |
+| transport sends on a connection                               | `on_packet_from_transport` with its addresses              | ✅ run            |
+| transport sends with an `IpPair`                              | the same                                                   | ✅ run            |
+| network layer sends up                                        | `on_receive` with the same addresses                       | ✅ run            |
+| node has no network layer for the remote address              | `Err(packet)`                                              | ✅ run            |
+| node has no transport for the protocol                        | `Err(packet)`                                              | ✅ run            |
+| `local` is IPv6 and `remote` is IPv4, or the other way around | not noticed; `remote` decides which layer gets it          | ⚠️ run            |
+| `send_to_network_for_conn` on a connection that is forgotten  | panics, like every [lookup](context.md#lookups-that-panic) | 💥 run            |
+| transport returns `ToNetwork(Error(..))`                      | `todo!()`                                                  | 💥 run            |
+| transport sends with another protocol than its own            | `Tried to send as another transport protocol`              | 💥 by design, run |
 
 ## What an impl must do
 
-| Method                     | Must                                                                                    |
-| -------------------------- | --------------------------------------------------------------------------------------- |
-| `protocol`                 | return the protocol it implements                                                       |
-| `on_packet_from_transport` | put its header around the packet, with `ips.local` as the source, and send it to a link |
-| `on_packet_from_link`      | read its own header, then pass the packet up, forward it or drop it                     |
-| `on_error_from_transport`  | tell the sender, with an ICMP message                                                   |
-| `on_error_from_link`       | nothing to handle yet                                                                   |
-| `on_callback`              | ignore ids it doesn't know                                                              |
+| Method                     | Must                                                                                                              |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `protocol`                 | return the protocol it implements                                                                                 |
+| `on_packet_from_transport` | put its header around the packet, with `ips.local` as the source, and send it to the next hop with `send_to_link` |
+| `on_packet_from_link`      | read its own header, then pass the packet up, forward it or drop it; `macs` says which link it came in on         |
+| `on_error_from_transport`  | tell the sender, with an ICMP message                                                                             |
+| `on_error_from_link`       | nothing to handle yet                                                                                             |
+| `on_callback`              | ignore ids it doesn't know                                                                                        |
 
 A received packet keeps all its headers, see [Packets](packets.md).
 
@@ -211,31 +216,26 @@ Both `new_connection` methods stop at `local: todo!()`. The plan: 💬
 The network layer is asked once per connection, through the context and without an event. If it has no route, the app
 should get `NetworkUnreachable`. `new_connection` can't report that today.
 
-### Addresses and routes
+### Addresses, routes and neighbours
 
-`NetworkLayerContext` only holds the `NodeId` today. It would also need: 💬
+`NetworkLayerContext` only holds the `NodeId` today. The tables are postponed until the network protocols are written:
 
-- **Interfaces:** IP address, prefix length, and the MAC of the link it is on.
-- **Routes:** destination prefix, optional gateway, and the interface to use. The longest matching prefix wins, so a
-  default route is just a prefix of length 0.
+| Table          | Answers                                   | Who asks                                       | Lives in        |
+| -------------- | ----------------------------------------- | ---------------------------------------------- | --------------- |
+| **Addresses**  | is this address mine, and on which link?  | transport when binding, IP when receiving, ARP | the context 💬  |
+| **Routes**     | which link, and who gets the packet next? | IP when sending; transport, for `local`        | open, see below |
+| **Neighbours** | which MAC does the next hop have?         | IPv4 only, for its own table                   | the impl        |
 
-They belong in the context, not in the impl, because others need them too:
+- An address needs its prefix length: `10.0.0.5/24` also says that `10.0.0.0/24` is on the same link.
+- For routes the longest matching prefix wins, so a default route is just a prefix of length 0.
 
-| Who asks              | Question                                       |
-| --------------------- | ---------------------------------------------- |
-| transport, binding    | is this address mine?                          |
-| transport, connecting | which of my addresses reaches this remote?     |
-| ARP                   | is someone asking for one of IPv4's addresses? |
+**Open: where routes live.** The transport can only reach the context, and `local` at `Connect` depends on the route:
 
-### Links
-
-| Hop             | Missing                                                                               |
-| --------------- | ------------------------------------------------------------------------------------- |
-| network → link  | `Node.links` is a plain set, so a link can't be found by its MAC                      |
-| link → network  | `LinkLayerOutput::ToNetwork` doesn't say which protocol, and `sim_event` is `todo!()` |
-| link → physical | `LinkLayer` holds neither its channel nor its MAC, and `sim_event` is `todo!()`       |
-
-An impl that names a MAC which isn't one of the node's links should panic. 💬
+| Routes in                       | For                                     | Against                                      |
+| ------------------------------- | --------------------------------------- | -------------------------------------------- |
+| the impl                        | every impl can route its own way        | `local` has to be guessed from the addresses |
+| the context                     | `local` is exact, "no route" is instant | one way of routing for everyone              |
+| a routing trait, in the context | both                                    | one more trait to design                     |
 
 ### Between network protocols
 
@@ -249,15 +249,9 @@ IPv4 needs a MAC address before it can send, and ARP finds it. Decided so far:
 
 ## Order of work
 
-1. **Addresses and routes** in `NetworkLayerContext`, then `local` in both `new_connection` methods.
-2. **Links:** find them by MAC, a protocol on `LinkLayerOutput::ToNetwork`, and `sim_event` in the link and physical
-   wrappers.
+1. **Link and physical layer**, see [what is missing](link-layer.md#link-and-physical-layer).
+2. **IPv4**, with addresses and routes, then `local` in both `new_connection` methods.
 3. **Errors** between transport and network.
 4. **`NetworkToNetwork`**, then ARP.
 
 `DemuxNode` in `simwork-network` is no longer needed: each protocol implements `NetworkLayerImpl` itself.
-
-## Open questions
-
-- How does a `LinkLayer` find its channel? A channel connects links on different nodes, so it doesn't belong to a `Node`.
-  `LinkLayerContext` could hold both the channel and the link's MAC.

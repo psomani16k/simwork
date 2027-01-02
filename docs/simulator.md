@@ -2,7 +2,7 @@
 
 How the simulation runs: the event loop, the order events are handled in, simulated time, and ids.
 
-Describes the working tree on 2027-01-01. All paths are under `crates/simwork-core/src/`.
+Describes the working tree on 2027-01-02. All paths are under `crates/simwork-core/src/`.
 
 ## The parts
 
@@ -11,17 +11,15 @@ Describes the working tree on 2027-01-01. All paths are under `crates/simwork-co
 pub struct Sim {
     ctx: SimCtx,             // shared state, including the clock
     applications: HashMap<ApplicationLayerId, ApplicationLayer>,
-    sockets: HashMap<TransportLayerId, TransportLayer>,
-    nodes: HashMap<NetworkLayerId, NetworkLayer>,
-    devices: HashMap<LinkLayerId, LinkLayer>,
-    channels: HashMap<PhysicalLayerId, PhysicalLayer>,
+    transport_layers: HashMap<TransportLayerId, TransportLayer>,
+    network_layers: HashMap<NetworkLayerId, NetworkLayer>,
+    link_layers: HashMap<LinkLayerId, LinkLayer>,
+    physical_layers: HashMap<PhysicalLayerId, PhysicalLayer>,
     queue: EventQueue,
 }
 ```
 
-Some fields still have their old names: `sockets` are transport layers, `nodes` are network layers,
-`devices` are link layers and `channels` are physical layers. A machine is a `Node`, which lives in
-`SimCtx`.
+A machine is not a layer. It is a `Node`, which lives in `SimCtx`.
 
 `Sim` holds the layers and `SimCtx` holds the state they share. They are separate so that a layer can be
 borrowed mutably while it also gets the context mutably.
