@@ -16,23 +16,24 @@ All paths are under `crates/simwork-core/src/`.
 
 ## States of a bind
 
-| `BindState` | Meaning                            | Set by                                         |
-| ----------- | ---------------------------------- | ---------------------------------------------- |
-| `Unbound`   | not bound yet, or given up again   | `AppCtx::new_bind`, `SimCtx::set_bind_unbound` |
-| `Bound`     | `transport` and `assigned` are set | `SimCtx::set_bind_bound`                       |
-| `Failed`    | the bind was rejected              | `SimCtx::set_bind_failed`                      |
+| `BindState` | Meaning                              | Set by                                         |
+| ----------- | ------------------------------------ | ---------------------------------------------- |
+| `Unbound`   | not bound yet, or given up again     | `AppCtx::new_bind`, `SimCtx::set_bind_unbound` |
+| `Bound`     | `assigned` is set                    | `SimCtx::set_bind_bound`                       |
+| `Failed`    | the transport impl rejected the bind | `SimCtx::set_bind_failed`                      |
 
 ```mermaid
 stateDiagram-v2
     state "Unbound (new)" as New
     state "Unbound (closing)" as Closing
     [*] --> New: new_bind
-    New --> Bound: impl.bind Ok
-    New --> Failed: impl.bind Err, or no transport
+    New --> Bound: on_bind_request Ok
+    New --> Failed: on_bind_request Err
     Bound --> Closing: Unbind
     Closing --> [*]: last connection forgotten
 ```
 
+- A bind only exists if the node has a transport for it. Otherwise `new_bind` gives `None` and creates nothing.
 - An id is single use. To retry, create a new one with `new_bind`.
 - After `Unbind`, the entry stays until its last connection is forgotten. With no connections it is
   removed at once.
@@ -49,9 +50,9 @@ pub struct BindMetadata {
     pub requested: Endpoint,
     pub state: BindState,
     pub connections: HashSet<ConnectionId>,
+    pub transport: TransportLayerId,         // found by new_bind, never changes
 
     // set by set_bind_bound
-    pub transport: Option<TransportLayerId>,
     pub assigned: Option<Endpoint>,          // resolved, not the requested one
 }
 
@@ -64,21 +65,34 @@ reaches the app through `on_bound`.
 
 ## Bind
 
+`new_bind` checks at once whether the node has a transport for the port's protocol:
+
+```rust
+// inside on_start
+let Some(bind) = ctx.new_bind(local) else {
+    return vec![];    // this node has no such transport
+};
+vec![(Duration::ZERO, ApplicationOutput::ToTransport(ApplicationToTransport::Bind(bind)))]
+```
+
+A node's transports don't change while it runs, so there is no need to wait for an event. Everything else, such as a
+taken port, is decided by the transport impl when the request arrives, and comes back through `on_error`.
+
 ```mermaid
 sequenceDiagram
     participant App as ApplicationImpl
     participant AL as ApplicationLayer
-    participant Ctx as SimCtx.binds
+    participant Ctx as SimCtx
     participant TL as TransportLayer
     participant TI as TransportLayerImpl
 
-    App->>Ctx: new_bind(requested) gives BindId
-    App->>AL: ToTransport(Bind(id))
+    App->>Ctx: new_bind(requested)
     alt node has no transport for the port
-        AL->>Ctx: set_bind_failed(id)
-        AL->>AL: FromSelf(Error(NotSupported(id)))
-        AL->>App: on_error(NotSupported(id))
+        Ctx-->>App: None
     else transport found
+        Ctx-->>App: Some(id)
+        App->>AL: ToTransport(Bind(id))
+        AL->>Ctx: transport_for_bind(id)
         AL->>TL: FromApplication(app, Bind(id))
         TL->>TI: on_bind_request(ctx, id, requested)
         alt Ok(assigned)
@@ -100,12 +114,13 @@ Each hop between layers is a queued event with its own timestamp and `EventId`.
 ```
 1. ApplicationImpl callback
    ├─ AppCtx::new_bind(requested)                      context/application.rs
+   │  └─ Node::transport_id_from_port(port)            context/node.rs
+   │     ├─ Some(trans) -> stored in the new bind
+   │     └─ None        -> None, and nothing is created
    └─ returns [(delay, ToTransport(Bind(id)))]
 
 2. ApplicationLayer::sim_event, arm Bind               application/application.rs
-   └─ Node::transport_id_from_port(port)               context/node.rs
-      ├─ Some(trans) -> ToTransport(trans, ..)
-      └─ None        -> set_bind_failed, then FromSelf(Error(NotSupported))
+   └─ transport_for_bind(id) -> ToTransport(trans, ..) context/sim.rs
 
 3. TransportLayer, arm Bind                            transport/transport.rs
    └─ TransportLayerImpl::on_bind_request(ctx, id, requested)   transport/interface.rs
@@ -129,13 +144,14 @@ nothing. The wrapper updates the shared state, not the impl.
 
 ### Outcomes
 
-| Condition                                                               | Result                             | Status       |
-| ----------------------------------------------------------------------- | ---------------------------------- | ------------ |
-| impl returns `Ok`                                                       | `Bound`, `on_bound(id, ep)`        | ✅ run       |
-| impl returns `EndpointInUse`                                            | `Failed`, `on_error(err)`          | ✅ run       |
-| impl returns `NoPortAvailable`, `AddressNotAvailable` or `NotSupported` | `Failed`, `on_error(err)`          | ✅           |
-| node has no transport for the protocol                                  | `Failed`, `on_error(NotSupported)` | ✅ run       |
-| `Bind` again on a `Bound` or `Failed` id                                | misuse                             | 💥 by design |
+| Condition                                                               | Result                                      | Status            |
+| ----------------------------------------------------------------------- | ------------------------------------------- | ----------------- |
+| impl returns `Ok`                                                       | `Bound`, `on_bound(id, ep)`                 | ✅ run            |
+| impl returns `EndpointInUse`                                            | `Failed`, `on_error(err)`                   | ✅ run            |
+| impl returns `NoPortAvailable`, `AddressNotAvailable` or `NotSupported` | `Failed`, `on_error(err)`                   | ✅                |
+| node has no transport for the protocol                                  | `new_bind` gives `None`, no bind is created | ✅ run            |
+| `Bind` again on a `Bound` or `Failed` id                                | misuse, the transport wrapper asserts       | 💥 by design, run |
+| another transport answers the `Bind`                                    | a bug in the core, `set_bind_bound` asserts | 💥 by design, run |
 
 ## Unbind
 
@@ -169,7 +185,7 @@ step 2 catches it.
 
 ## Open gaps
 
-1. `Failed` entries stay in `binds` for the whole run.
+1. `Failed` entries stay in `binds` for the whole run. So does a bind that was created but never sent as `Bind`.
 2. The impl can't check whether an IP is local yet. That needs the network layer's addresses, see
    [Network layer](network-layer.md#addresses-and-routes).
 3. Nothing can queue the first event, so `Start` never reaches an application.

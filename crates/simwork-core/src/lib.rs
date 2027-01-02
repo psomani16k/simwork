@@ -1,6 +1,5 @@
 pub mod application;
 pub mod context;
-pub mod entity;
 pub mod event;
 pub mod event_queue;
 pub mod link;

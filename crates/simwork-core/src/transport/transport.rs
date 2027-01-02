@@ -24,7 +24,7 @@ pub struct TransportLayer {
     id: TransportLayerId,
     node_id: NodeId,
 
-    socket_impl: Box<dyn TransportLayerImpl>,
+    layer_impl: Box<dyn TransportLayerImpl>,
 }
 
 impl TransportLayer {
@@ -36,7 +36,7 @@ impl TransportLayer {
                     self.handle_event_from_application(ctx, event)
                 }
                 TransportEvent::FromNetwork(net, event) => {
-                    self.handle_event_from_node(ctx, net, event)
+                    self.handle_event_from_network(ctx, net, event)
                 }
                 TransportEvent::FromSelf(event) => self.handle_event_from_self(ctx, event),
             }
@@ -61,7 +61,7 @@ impl TransportLayer {
                     .requested_endpoint_for_bind(id)
                     .expect("Creating a BindId should make it exist");
                 match self
-                    .socket_impl
+                    .layer_impl
                     .on_bind_request(&mut ctx.view(self.id), id, requested_ep)
                 {
                     Ok(ep) => {
@@ -87,7 +87,7 @@ impl TransportLayer {
             ApplicationToTransport::Listen(bind) => {
                 assert!(ctx.is_bound(bind), "Listen on a bind that is not bound");
                 match self
-                    .socket_impl
+                    .layer_impl
                     .on_listen_request(&mut ctx.view(self.id), bind)
                 {
                     Ok(_) => {
@@ -107,19 +107,19 @@ impl TransportLayer {
                     bind.is_some_and(|bind| ctx.is_bound(bind)),
                     "Connect on a bind that is not bound"
                 );
-                self.socket_impl
+                self.layer_impl
                     .on_connect_request(&mut ctx.view(self.id), conn)
             }
             ApplicationToTransport::Send(SendRequest { conn, data }) => self
-                .socket_impl
+                .layer_impl
                 .on_send_request(&mut ctx.view(self.id), conn, data),
             ApplicationToTransport::Disconnect(conn) => self
-                .socket_impl
+                .layer_impl
                 .on_disconnect_request(&mut ctx.view(self.id), conn),
             ApplicationToTransport::Unbind(bind) => {
                 assert!(ctx.is_bound(bind), "Unbind on a bind that is not bound");
                 let e = self
-                    .socket_impl
+                    .layer_impl
                     .on_unbind_request(&mut ctx.view(self.id), bind);
                 ctx.set_bind_unbound(bind);
                 e
@@ -127,7 +127,7 @@ impl TransportLayer {
         }
     }
 
-    fn handle_event_from_node(
+    fn handle_event_from_network(
         &mut self,
         ctx: &mut SimCtx,
         node: NetworkLayerId,
@@ -135,10 +135,10 @@ impl TransportLayer {
     ) -> Vec<(Duration, TransportLayerOutput)> {
         match event {
             NetworkToTransport::Data(NetworkToTransportSend { packet, ips }) => self
-                .socket_impl
+                .layer_impl
                 .on_receive(&mut ctx.view(self.id), ips, packet),
             NetworkToTransport::Error(err) => self
-                .socket_impl
+                .layer_impl
                 .on_network_error(&mut ctx.view(self.id), err),
         }
     }
@@ -151,7 +151,7 @@ impl TransportLayer {
         match event {
             TransportToSelf::Callback(id) => {
                 ctx.forget_callback(id);
-                self.socket_impl.on_callback(&mut ctx.view(self.id), id)
+                self.layer_impl.on_callback(&mut ctx.view(self.id), id)
             }
         }
     }
@@ -235,6 +235,10 @@ impl TransportLayer {
                 ips,
                 proto,
             })) => {
+                assert!(
+                    proto == self.layer_impl.protocol(),
+                    "Tried to send as another transport protocol"
+                );
                 let net = ctx
                     .node(self.node_id)
                     .network_id_from_ip_addr(ips.remote)

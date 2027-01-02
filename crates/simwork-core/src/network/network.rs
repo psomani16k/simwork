@@ -1,10 +1,11 @@
 use crate::{
     context::{network::NetCtx, node::NodeId, sim::SimCtx},
     event::{Event, EventType},
+    link::events::{LinkEvent, NetworkToLink, NetworkToLinkSend},
     network::{
         events::{
-            LinkToNetwork, NetworkEvent, NetworkLayerOutput, NetworkToNetwork, NetworkToSelf,
-            TransportToNetwork, TransportToNetworkSend,
+            LinkToNetwork, LinkToNetworkSend, NetworkEvent, NetworkLayerOutput, NetworkToNetwork,
+            NetworkToSelf, TransportToNetwork, TransportToNetworkSend,
         },
         id::NetworkLayerId,
         interface::NetworkLayerImpl,
@@ -24,10 +25,10 @@ impl NetworkLayer {
     pub fn handle_event(&mut self, ctx: &mut SimCtx, event: NetworkEvent) -> Vec<Event> {
         let output_events = match event {
             NetworkEvent::FromSelf(from_self) => self.handle_event_from_self(ctx, from_self),
-            NetworkEvent::FromTransport(_, from_socket) => {
-                self.handle_event_from_transport(ctx, from_socket)
+            NetworkEvent::FromTransport(_, from_tran) => {
+                self.handle_event_from_transport(ctx, from_tran)
             }
-            NetworkEvent::FromLink(_, from_device) => self.handle_event_from_link(ctx, from_device),
+            NetworkEvent::FromLink(_, from_link) => self.handle_event_from_link(ctx, from_link),
             NetworkEvent::FromNetwork(_, from_network) => {
                 self.handle_event_from_network(ctx, from_network)
             }
@@ -77,9 +78,9 @@ impl NetworkLayer {
     ) -> Vec<(Duration, NetworkLayerOutput)> {
         let mut node_ctx: NetCtx = ctx.view(self.id);
         match event {
-            LinkToNetwork::Data(packet) => {
-                self.layer_impl.on_packet_from_link(&mut node_ctx, packet)
-            }
+            LinkToNetwork::Data(LinkToNetworkSend { packet: data, macs }) => self
+                .layer_impl
+                .on_packet_from_link(&mut node_ctx, data, macs),
             LinkToNetwork::Error(err) => self
                 .layer_impl
                 .on_error_from_link(&mut ctx.view(self.id), err),
@@ -117,7 +118,18 @@ impl NetworkLayer {
                     .expect("Node has no layer for this network protocol");
                 EventType::ToNetwork(net_id, NetworkEvent::FromNetwork(self.id, net_to_net))
             }
-            NetworkLayerOutput::ToLink(network_to_link, mac_address) => todo!(),
+            NetworkLayerOutput::ToLink(e, mac) => {
+                let NetworkToLink::Send(NetworkToLinkSend { proto, .. }) = &e;
+                assert!(
+                    *proto == self.layer_impl.protocol(),
+                    "Tried to send as another network protocol"
+                );
+                let link_id = ctx
+                    .node(self.node_id)
+                    .link_id_from_mac(mac)
+                    .expect("Send request is created only when the mac address exists");
+                EventType::ToLink(link_id, LinkEvent::FromNetwork(self.id, e))
+            }
         };
         Event::new(event_id, ts, event_type)
     }

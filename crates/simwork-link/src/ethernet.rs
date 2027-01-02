@@ -17,7 +17,7 @@ pub struct EthernetDevice {
 }
 
 impl LinkLayerImpl for EthernetDevice {
-    fn on_packet_from_node(
+    fn on_packet_from_network(
         &mut self,
         ctx: &mut LinkCtx,
         packet: Packet,
@@ -35,7 +35,7 @@ impl LinkLayerImpl for EthernetDevice {
         // self.send_next()
     }
 
-    fn on_packet_from_channel(
+    fn on_packet_from_physical(
         &mut self,
         ctx: &mut LinkCtx,
         packet: Packet,
@@ -62,14 +62,14 @@ impl LinkLayerImpl for EthernetDevice {
         // )]
     }
 
-    fn on_channel_free(&mut self, _ctx: &mut LinkCtx) -> Vec<(Duration, LinkOutput)> {
+    fn on_physical_free(&mut self, _ctx: &mut LinkCtx) -> Vec<(Duration, LinkOutput)> {
         if let Some(receipt) = self.in_flight.take() {
             self.packet_queue.commit(receipt);
         }
         self.send_next()
     }
 
-    fn on_channel_busy(
+    fn on_physical_busy(
         &mut self,
         _ctx: &mut LinkCtx,
         returned_packet: Packet,

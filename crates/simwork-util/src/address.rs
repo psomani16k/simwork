@@ -133,6 +133,12 @@ impl fmt::Display for IpAddress {
     }
 }
 
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Hash)]
+pub struct IpPair {
+    pub local: IpAddress,
+    pub remote: IpAddress,
+}
+
 /// The name a socket is reachable by, and the widest address vocabulary the
 /// application layer is given: an application may name a peer, but nothing it
 /// holds can say how that peer is reached.
@@ -241,6 +247,12 @@ impl fmt::Display for MacAddress {
         let [a, b, c, d, e, g] = self.0;
         write!(f, "{a:02x}:{b:02x}:{c:02x}:{d:02x}:{e:02x}:{g:02x}")
     }
+}
+
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Hash)]
+pub struct MacPair {
+    pub local: MacAddress,
+    pub remote: MacAddress,
 }
 
 #[cfg(test)]

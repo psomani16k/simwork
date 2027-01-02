@@ -3,7 +3,7 @@ use simwork_packet::Packet;
 use simwork_util::{address::MacAddress, duration::Duration};
 
 pub trait PhysicalLayerImpl {
-    fn on_packet_from_device(
+    fn on_packet_from_link(
         &mut self,
         ctx: &mut PhyCtx,
         source: MacAddress,

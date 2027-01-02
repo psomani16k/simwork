@@ -1,13 +1,14 @@
 use crate::{
     context::{node::NodeId, view::ViewCtx},
-    network::{
-        events::NetworkLayerOutput,
-        id::NetworkLayerId,
-    },
-    transport::events::{IpPair, NetworkToTransport, NetworkToTransportSend},
+    link::events::{NetworkToLink, NetworkToLinkSend},
+    network::{events::NetworkLayerOutput, id::NetworkLayerId},
+    transport::events::{NetworkToTransport, NetworkToTransportSend},
 };
 use simwork_packet::Packet;
-use simwork_util::protocols::TransportLayerProtocol;
+use simwork_util::{
+    address::{IpPair, MacAddress, MacPair},
+    protocols::{NetworkLayerProtocol, TransportLayerProtocol},
+};
 
 pub struct NetworkLayerContext {
     node: NodeId,
@@ -24,11 +25,11 @@ impl NetCtx<'_> {
         self.sim_ctx.net_ctx.get_mut(&self.id()).expect("Exists")
     }
 
-    pub fn has_transport(&self, transport_protocol: TransportLayerProtocol) -> bool {
+    pub fn has_transport(&self, transport: TransportLayerProtocol) -> bool {
         let node = self.ctx().node;
         self.sim_ctx
             .node(node)
-            .transport_id_from_protocol(transport_protocol)
+            .transport_id_from_protocol(transport)
             .is_some()
     }
 
@@ -42,6 +43,30 @@ impl NetCtx<'_> {
             true => Ok(NetworkLayerOutput::ToTransport(
                 NetworkToTransport::Data(NetworkToTransportSend { packet, ips }),
                 transport,
+            )),
+            false => Err(packet),
+        }
+    }
+
+    pub fn has_link(&self, mac: MacAddress) -> bool {
+        let node = self.ctx().node;
+        self.sim_ctx.node(node).link_id_from_mac(mac).is_some()
+    }
+
+    pub fn send_to_link(
+        &self,
+        packet: Packet,
+        macs: MacPair,
+        network: NetworkLayerProtocol,
+    ) -> Result<NetworkLayerOutput, Packet> {
+        match self.has_link(macs.local) {
+            true => Ok(NetworkLayerOutput::ToLink(
+                NetworkToLink::Send(NetworkToLinkSend {
+                    packet,
+                    proto: network,
+                    dest_mac: macs.remote,
+                }),
+                macs.local,
             )),
             false => Err(packet),
         }

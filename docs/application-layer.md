@@ -60,17 +60,19 @@ event, so the app hears about it after the callback that caused it.
 
 ## Outputs going out
 
-| Output                     | Check                                         | If it fails                             |
-| -------------------------- | --------------------------------------------- | --------------------------------------- |
-| `Bind(id)`                 | the node has a transport for the port         | `on_error(NotSupported)`, bind `Failed` |
-| `Listen(bind)`             | the bind is `Bound`                           | `on_error(BadBind)`                     |
-| `Unbind(bind)`             | the bind is `Bound`                           | `on_error(BadBind)`                     |
-| `Connect(conn)`            | the connection exists and its bind is `Bound` | `on_error(BadConnection)`               |
-| `Send(request)`            | the connection exists and its bind is `Bound` | `on_error(BadConnection)`               |
-| `Disconnect(conn)`         | the connection exists                         | `on_error(BadConnection)`               |
-| `Callback(id)`             | the id is not already scheduled               | 💥 panics                               |
-| `ApplicationToSelf::Error` | not allowed                                   | 💥 `todo!()`                            |
+| Output                     | Check                                         | If it fails               |
+| -------------------------- | --------------------------------------------- | ------------------------- |
+| `Bind(id)`                 | the bind exists                               | 💥 panics                 |
+| `Listen(bind)`             | the bind is `Bound`                           | `on_error(BadBind)`       |
+| `Unbind(bind)`             | the bind is `Bound`                           | `on_error(BadBind)`       |
+| `Connect(conn)`            | the connection exists and its bind is `Bound` | `on_error(BadConnection)` |
+| `Send(request)`            | the connection exists and its bind is `Bound` | `on_error(BadConnection)` |
+| `Disconnect(conn)`         | the connection exists                         | `on_error(BadConnection)` |
+| `Callback(id)`             | the id is not already scheduled               | 💥 panics                 |
+| `ApplicationToSelf::Error` | not allowed                                   | 💥 `todo!()`              |
 
+- `Bind` needs no check for the transport: `ctx.new_bind` already gave `None` if the node has none. See
+  [Bind lifecycle](endpoint-bind-lifecycle.md#bind).
 - `Disconnect` doesn't need a `Bound` bind, so an app can still disconnect after `Unbind`.
 - `Send` comes from `ctx.send_event`, which gives nothing to return while the send buffer has no free space.
   That covers a connection that isn't connected yet.

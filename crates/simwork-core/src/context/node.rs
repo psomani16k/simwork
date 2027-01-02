@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use simwork_util::{
-    address::{IpAddress, Port},
+    address::{IpAddress, MacAddress, Port},
     id::Id,
     protocols::{NetworkLayerProtocol, TransportLayerProtocol},
 };
@@ -14,37 +14,40 @@ use crate::{
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct NodeId(Id);
 
-impl From<Id> for NodeId {
-    fn from(value: Id) -> Self {
-        Self(value)
-    }
-}
-
 pub struct Node {
     id: NodeId,
     applications: HashSet<ApplicationLayerId>,
     transports: HashMap<TransportLayerProtocol, TransportLayerId>,
     networks: HashMap<NetworkLayerProtocol, NetworkLayerId>,
-    links: HashSet<LinkLayerId>,
+    links: HashMap<MacAddress, LinkLayerId>,
 }
 
 impl From<Id> for Node {
     fn from(value: Id) -> Self {
         Self {
-            id: NodeId::from(value),
+            id: NodeId(value),
             applications: HashSet::new(),
             transports: HashMap::new(),
             networks: HashMap::new(),
-            links: HashSet::new(),
+            links: HashMap::new(),
         }
     }
 }
 
 impl Node {
+    pub fn id(&self) -> NodeId {
+        self.id
+    }
+
     /// panics if the node already has a transport for `proto`
     pub fn add_transport(&mut self, proto: TransportLayerProtocol, id: TransportLayerId) {
         let old = self.transports.insert(proto, id);
         assert!(old.is_none(), "Node already has this transport protocol");
+    }
+
+    pub fn add_network(&mut self, proto: NetworkLayerProtocol, id: NetworkLayerId) {
+        let old = self.networks.insert(proto, id);
+        assert!(old.is_none(), "Node already has this network protocol");
     }
 
     pub fn transport_id_from_port(&self, port: Port) -> Option<TransportLayerId> {
@@ -72,5 +75,9 @@ impl Node {
 
     pub fn network_id_from_protocol(&self, proto: NetworkLayerProtocol) -> Option<NetworkLayerId> {
         self.networks.get(&proto).copied()
+    }
+
+    pub fn link_id_from_mac(&self, mac: MacAddress) -> Option<LinkLayerId> {
+        self.links.get(&mac).copied()
     }
 }

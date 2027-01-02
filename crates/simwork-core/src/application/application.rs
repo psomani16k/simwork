@@ -11,7 +11,7 @@ use crate::{
     event::{Event, EventType},
     transport::events::{ApplicationToTransport, SendRequest, TransportEvent},
 };
-use simwork_util::{duration::Duration, time::SimTime};
+use simwork_util::duration::Duration;
 
 pub struct ApplicationLayer {
     id: ApplicationLayerId,
@@ -26,7 +26,9 @@ impl ApplicationLayer {
             // the view must end before the loop below mutates ctx
             match event {
                 ApplicationEvent::FromSim(event) => self.handle_event_from_sim(ctx, event),
-                ApplicationEvent::FromTransport(event) => self.handle_event_from_socket(ctx, event),
+                ApplicationEvent::FromTransport(event) => {
+                    self.handle_event_from_transport(ctx, event)
+                }
                 ApplicationEvent::FromSelf(event) => self.handle_event_from_application(ctx, event),
             }
         };
@@ -65,7 +67,7 @@ impl ApplicationLayer {
         }
     }
 
-    fn handle_event_from_socket(
+    fn handle_event_from_transport(
         &mut self,
         ctx: &mut SimCtx,
         event: TransportToApplication,

@@ -25,14 +25,14 @@ flowchart LR
 
 ## `SimCtx`
 
-| Field                                                   | Holds                                                                                   |
-| ------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `id_generator`, `now`                                   | ids and the clock, see [Simulator](simulator.md)                                        |
-| `nodes`                                                 | every machine                                                                           |
-| `binds`                                                 | every bind, see [Bind lifecycle](endpoint-bind-lifecycle.md)                            |
-| `connections`                                           | every connection, see [Connection lifecycle](connection-lifecycle.md)                   |
-| `callbacks`, `pending_cancellation`                     | scheduled timers, see [Callback lifecycle](callback-lifecycle.md)                       |
-| `app_ctx`, `tran_ctx`, `net_ctx`, `link_ctx`, `phy_ctx` | state per layer: the transport and network ones hold their `NodeId`, the rest are empty |
+| Field                                                   | Holds                                                                                                |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `id_generator`, `now`                                   | ids and the clock, see [Simulator](simulator.md)                                                     |
+| `nodes`                                                 | every machine                                                                                        |
+| `binds`                                                 | every bind, see [Bind lifecycle](endpoint-bind-lifecycle.md)                                         |
+| `connections`                                           | every connection, see [Connection lifecycle](connection-lifecycle.md)                                |
+| `callbacks`, `pending_cancellation`                     | scheduled timers, see [Callback lifecycle](callback-lifecycle.md)                                    |
+| `app_ctx`, `tran_ctx`, `net_ctx`, `link_ctx`, `phy_ctx` | state per layer: the application, transport and network ones hold their `NodeId`, the rest are empty |
 
 Something belongs in `SimCtx` if more than one layer needs it. Anything only one protocol cares about,
 such as a TCP window or whether a bind is listening, stays in the impl.
@@ -80,12 +80,12 @@ neighbours:
 
 | Method                       | Finds                                         | Used by                                                   |
 | ---------------------------- | --------------------------------------------- | --------------------------------------------------------- |
-| `transport_id_from_port`     | the transport for a TCP or UDP port           | application, on `Bind`                                    |
+| `transport_id_from_port`     | the transport for a TCP or UDP port           | `AppCtx::new_bind`                                        |
 | `transport_id_from_protocol` | the same, by protocol                         | `NetCtx`, and the network wrapper going up                |
 | `network_id_from_ip_addr`    | the network layer for an IPv4 or IPv6 address | the transport wrapper, going down                         |
 | `network_id_from_protocol`   | the same, by protocol                         | `TranCtx`, and the network wrapper between network layers |
 
-Between applications and transports, only `Bind` goes through `Node`. After that, the bind remembers its transport.
+Between applications and transports, only `new_bind` asks `Node`. The bind then remembers its transport.
 Packets go through `Node` every time.
 
 ## Binds and connections
@@ -111,20 +111,20 @@ events could no longer be delivered.
 
 ## Who changes what
 
-| Change                                        | Made by                                                                |
-| --------------------------------------------- | ---------------------------------------------------------------------- |
-| create a bind                                 | application impl, `new_bind`                                           |
-| `set_bind_bound`                              | transport wrapper                                                      |
-| `set_bind_failed`                             | transport wrapper, or the application wrapper if there is no transport |
-| `set_bind_unbound`                            | transport wrapper                                                      |
-| create a connection                           | application impl to connect, transport impl to accept                  |
-| `set_conn_connected`, `set_conn_disconnected` | transport wrapper                                                      |
-| use up buffer space                           | application impl, `send_event`                                         |
-| `add_buffer_size`                             | transport wrapper, on `Sendable`                                       |
-| `forget_conn`                                 | application wrapper, after `on_disconnected`                           |
-| `forget_bind`                                 | `SimCtx` itself, with the last connection                              |
-| `register_callback`, `forget_callback`        | the wrapper that owns the timer                                        |
-| `cancel_callback`                             | any impl, through `CancelCallback`                                     |
+| Change                                        | Made by                                               |
+| --------------------------------------------- | ----------------------------------------------------- |
+| create a bind                                 | application impl, `new_bind`                          |
+| `set_bind_bound`                              | transport wrapper                                     |
+| `set_bind_failed`                             | transport wrapper                                     |
+| `set_bind_unbound`                            | transport wrapper                                     |
+| create a connection                           | application impl to connect, transport impl to accept |
+| `set_conn_connected`, `set_conn_disconnected` | transport wrapper                                     |
+| use up buffer space                           | application impl, `send_event`                        |
+| `add_buffer_size`                             | transport wrapper, on `Sendable`                      |
+| `forget_conn`                                 | application wrapper, after `on_disconnected`          |
+| `forget_bind`                                 | `SimCtx` itself, with the last connection             |
+| `register_callback`, `forget_callback`        | the wrapper that owns the timer                       |
+| `cancel_callback`                             | any impl, through `CancelCallback`                    |
 
 Most of these check the state they start from and panic if it is wrong. For example, `set_bind_bound`
 only accepts a bind that was never bound. The buffer space is explained in [Send lifecycle](send-lifecycle.md).
@@ -140,4 +140,4 @@ using the lookup, see [Connection lifecycle](connection-lifecycle.md).
 1. Both `new_connection` methods stop at `local: todo!()`. See [Network layer](network-layer.md).
 2. `AppCtx::new_connection` takes `&self` but changes the context. It only compiles because of that
    `todo!()`, and will need `&mut self`.
-3. A `Node` can't be given any layers: its fields are private and there are no methods to fill them.
+3. A `Node` can only be given transports, with `add_transport`. There is no method for its other layers yet.

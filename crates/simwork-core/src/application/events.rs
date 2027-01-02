@@ -63,7 +63,7 @@ pub enum BindErr {
     NoPortAvailable,
     /// bind IP isn't local
     AddressNotAvailable(Endpoint),
-    /// no transport for this protocol, or it refuses the request
+    /// the transport refuses the request; a missing one is `None` from `new_bind`
     NotSupported,
     /// request on a bind that isn't bound
     BadBind,

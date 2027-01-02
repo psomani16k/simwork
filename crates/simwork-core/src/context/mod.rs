@@ -1,5 +1,6 @@
 pub mod application;
 pub mod bind;
+pub mod callback;
 pub mod connection;
 pub mod link;
 pub mod network;
@@ -8,4 +9,3 @@ pub mod physical;
 pub mod sim;
 pub mod transport;
 pub mod view;
-pub mod callback;

@@ -7,14 +7,11 @@ use crate::{
         view::ViewCtx,
     },
     network::events::{TransportToNetwork, TransportToNetworkSend},
-    transport::{
-        events::{IpPair, TransportLayerOutput},
-        id::TransportLayerId,
-    },
+    transport::{events::TransportLayerOutput, id::TransportLayerId},
 };
 use simwork_packet::Packet;
 use simwork_util::{
-    address::Endpoint,
+    address::{Endpoint, IpPair},
     protocols::{NetworkLayerProtocol, TransportLayerProtocol},
 };
 

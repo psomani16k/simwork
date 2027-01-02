@@ -20,16 +20,16 @@ pub struct Sim {
     applications: HashMap<ApplicationLayerId, ApplicationLayer>,
 
     /// Transport layer
-    sockets: HashMap<TransportLayerId, TransportLayer>,
+    transport_layers: HashMap<TransportLayerId, TransportLayer>,
 
     /// Network layer, also represents individual nodes
-    nodes: HashMap<NetworkLayerId, NetworkLayer>,
+    network_layers: HashMap<NetworkLayerId, NetworkLayer>,
 
     /// Link layer
-    devices: HashMap<LinkLayerId, LinkLayer>,
+    link_layers: HashMap<LinkLayerId, LinkLayer>,
 
     /// Physical layer
-    channels: HashMap<PhysicalLayerId, PhysicalLayer>,
+    physical_layers: HashMap<PhysicalLayerId, PhysicalLayer>,
 
     queue: EventQueue,
 }
@@ -61,28 +61,28 @@ impl Sim {
     fn handle_event(&mut self, event: Event) {
         let event_type = event.event_type;
         match event_type {
-            EventType::ToApplication(app_id, event) => {
-                let app = self.applications.get_mut(&app_id).expect("Exists");
+            EventType::ToApplication(application, event) => {
+                let app = self.applications.get_mut(&application).expect("Exists");
                 let new_events = app.handle_event(&mut self.ctx, event);
                 self.queue.push_events(new_events);
             }
-            EventType::ToTransport(socket_id, event) => {
-                let socket = self.sockets.get_mut(&socket_id).expect("Exists");
+            EventType::ToTransport(transport, event) => {
+                let socket = self.transport_layers.get_mut(&transport).expect("Exists");
                 let new_events = socket.handle_event(&mut self.ctx, event);
                 self.queue.push_events(new_events);
             }
-            EventType::ToNetwork(node_id, event) => {
-                let node = self.nodes.get_mut(&node_id).expect("Exists");
+            EventType::ToNetwork(network, event) => {
+                let node = self.network_layers.get_mut(&network).expect("Exists");
                 let new_events = node.handle_event(&mut self.ctx, event);
                 self.queue.push_events(new_events);
             }
-            EventType::ToLink(device_id, event) => {
-                let device = self.devices.get_mut(&device_id).expect("Exists");
+            EventType::ToLink(link, event) => {
+                let device = self.link_layers.get_mut(&link).expect("Exists");
                 let new_events = device.handle_event(&mut self.ctx, event);
                 self.queue.push_events(new_events);
             }
-            EventType::ToPhysical(channel_id, event) => {
-                let channel = self.channels.get_mut(&channel_id).expect("Exists");
+            EventType::ToPhysical(physical, event) => {
+                let channel = self.physical_layers.get_mut(&physical).expect("Exists");
                 let new_events = channel.handle_event(&mut self.ctx, event);
                 self.queue.push_events(new_events);
             }

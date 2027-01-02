@@ -1,10 +1,14 @@
 use crate::{
     application::events::BindErr,
     context::{bind::BindId, callback::CallbackId, connection::ConnectionId, transport::TranCtx},
-    transport::events::{IpPair, NetworkToTransportErr, TransportLayerOutput},
+    transport::events::{NetworkToTransportErr, TransportLayerOutput},
 };
 use simwork_packet::Packet;
-use simwork_util::{address::Endpoint, duration::Duration, protocols::TransportLayerProtocol};
+use simwork_util::{
+    address::{Endpoint, IpPair},
+    duration::Duration,
+    protocols::TransportLayerProtocol,
+};
 
 pub trait TransportLayerImpl {
     /// Protocol whose port space this socket owns

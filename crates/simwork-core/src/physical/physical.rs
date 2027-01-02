@@ -27,8 +27,8 @@ impl PhysicalLayer {
     pub fn handle_event(&mut self, ctx: &mut SimCtx, event: PhysicalEvent) -> Vec<Event> {
         let output_events = match event {
             PhysicalEvent::FromSelf(from_self) => self.handle_event_from_self(ctx, from_self),
-            PhysicalEvent::FromDevice(source, from_device) => {
-                self.handle_event_from_device(ctx, source, from_device)
+            PhysicalEvent::FromLink(source, from_link) => {
+                self.handle_event_from_link(ctx, source, from_link)
             }
         };
 
@@ -48,7 +48,7 @@ impl PhysicalLayer {
         match event {}
     }
 
-    fn handle_event_from_device(
+    fn handle_event_from_link(
         &mut self,
         ctx: &mut SimCtx,
         source: MacAddress,
@@ -58,7 +58,7 @@ impl PhysicalLayer {
         match event {
             LinkToPhysical::Send(packet) => {
                 self.layer_impl
-                    .on_packet_from_device(&mut chan_ctx, source, packet)
+                    .on_packet_from_link(&mut chan_ctx, source, packet)
             }
         }
     }

@@ -97,7 +97,8 @@ Start with Simulator and Context. The lifecycle docs build on both.
 
 A simulation can't be run from outside the crate:
 
-- Nothing builds one. The wrappers have no constructors, and layers can't be added to a `Node` or a `Sim`.
+- Nothing builds one. The wrappers have no constructors, layers can't be added to a `Sim`, and a `Node` only accepts
+  transports.
 - Nothing queues the first event, so no application receives `Start`.
 - Connections can't be created: both `new_connection` methods stop at `local: todo!()`.
 - No packet leaves its node. The network layer can't send to a link, and `sim_event` is `todo!()` in the link and

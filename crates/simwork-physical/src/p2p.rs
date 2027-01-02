@@ -20,7 +20,7 @@ pub struct P2PDuplexChannel {
 }
 
 impl PhysicalLayerImpl for P2PDuplexChannel {
-    fn on_packet_from_device(
+    fn on_packet_from_link(
         &mut self,
         ctx: &mut PhyCtx,
         source: MacAddress,
@@ -46,18 +46,18 @@ impl PhysicalLayerImpl for P2PDuplexChannel {
         } else {
             events.push((
                 Duration::ZERO,
-                PhysicalLayerOutput::ToDevice(source, PhysicalToLink::ChannelBusy(packet)),
+                PhysicalLayerOutput::ToLink(source, PhysicalToLink::ChannelBusy(packet)),
             ));
             return events;
         }
 
         events.push((
             busy_duration,
-            PhysicalLayerOutput::ToDevice(source, PhysicalToLink::ReadyToTransmit),
+            PhysicalLayerOutput::ToLink(source, PhysicalToLink::ReadyToTransmit),
         ));
         events.push((
             total_delay,
-            PhysicalLayerOutput::ToDevice(dest, PhysicalToLink::Data(packet)),
+            PhysicalLayerOutput::ToLink(dest, PhysicalToLink::Data(packet)),
         ));
 
         events
@@ -75,7 +75,7 @@ pub struct P2PSimplexChannel {
 }
 
 impl PhysicalLayerImpl for P2PSimplexChannel {
-    fn on_packet_from_device(
+    fn on_packet_from_link(
         &mut self,
         ctx: &mut PhyCtx,
         source: MacAddress,
@@ -88,7 +88,7 @@ impl PhysicalLayerImpl for P2PSimplexChannel {
         if self.channel_busy_till > ctx.now() {
             events.push((
                 Duration::ZERO,
-                PhysicalLayerOutput::ToDevice(source, PhysicalToLink::ChannelBusy(packet)),
+                PhysicalLayerOutput::ToLink(source, PhysicalToLink::ChannelBusy(packet)),
             ));
             return events;
         }
@@ -99,11 +99,11 @@ impl PhysicalLayerImpl for P2PSimplexChannel {
         self.channel_busy_till = ctx.now() + busy_duration;
         events.push((
             total_delay,
-            PhysicalLayerOutput::ToDevice(self.tail, PhysicalToLink::Data(packet)),
+            PhysicalLayerOutput::ToLink(self.tail, PhysicalToLink::Data(packet)),
         ));
         events.push((
             busy_duration,
-            PhysicalLayerOutput::ToDevice(self.head, PhysicalToLink::ReadyToTransmit),
+            PhysicalLayerOutput::ToLink(self.head, PhysicalToLink::ReadyToTransmit),
         ));
         events
     }

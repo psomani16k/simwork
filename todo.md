@@ -11,6 +11,10 @@
 
 - [ ] Fill in `local` in both `new_connection` methods (`AppCtx`, `TranCtx`) from the network layer's ctx, with the transport <-> network work
 
+- [ ] Addresses, routes and neighbours in the network layer: postponed until the network protocols are written (2027-01-02), and `local` above with them
+  - Open: where routes live. `local` at `Connect` needs them, and the transport only reaches `ctx`
+  - The seven lookups: is it mine, route, source address, neighbour MAC, link MAC/MTU, fragments, transport
+
 - [ ] Small leak: a connection created with `AppCtx::new_connection` but never sent `Connect` is never forgotten, so its bind isn't either
 
 - [ ] Stop application impls (and other layers' impls) from sending themselves an error; only the layer wrappers should be able to
@@ -37,10 +41,20 @@
   - A datagram larger than the whole buffer should get `MessageTooBig`; `send_event` only returns `None`, forever
   - Not decided: `send_event` never schedules a send before an earlier one on the same connection (nor `Disconnect` before a send)
 
+- [ ] With the `Sim` builders (2027-01-02): creating a link has to fill everything that holds its MAC, in one place
+  - `LinkLayerContext { node, mac }`, `Node::add_link(mac, id)` and `PhysicalLayer::add_device(mac, id)`; the last two are missing and should panic on a duplicate
+
+- [ ] Link <-> physical, once network <-> link is finished
+  - `LinkLayer` gets a `channel: PhysicalLayerId`; the `ToPhysical` arm sends `FromLink(ctx.mac(), ..)`
+  - `PhysicalLayer::sim_event` finds the link by MAC in `devices`; assert that the sender is in `devices`, otherwise it waits forever for `ReadyToTransmit`
+
 - [ ] Lock `NetworkToNetwork` sends like the transport <-> network ones: a struct with `pub(crate)` fields, and a `NetCtx` function that checks the other layer exists as the only way to create one. Later, once it's clear what ARP and IPv4 send each other
   - Until then the network wrapper's `expect` catches a missing layer
 
 - [x] ~~`CancelCallback` for `NetCtx`~~: implemented once for every `ViewCtx`
+
+- [ ] Move the apps to the new `new_bind`, which gives `None` if the node has no such transport. `simwork-applications` doesn't compile until then
+  - `Binding::request` returns no outputs on `None`; the test harness needs a node with both transports (`Node::add_transport`, `ApplicationLayerContext::new`)
 
 - [ ] Transport <-> network errors: `IpPair` in `PortUnreachable` and its `todo!()` in the transport wrapper; reasons, `IpPair` and the quoted bytes in `NetworkToTransport::Error`
 

@@ -1,10 +1,13 @@
 use simwork_packet::Packet;
 use simwork_util::{address::MacAddress, duration::Duration, protocols::NetworkLayerProtocol};
 
-use crate::{context::link::LinkCtx, link::events::LinkLayerOutput};
+use crate::{
+    context::{callback::CallbackId, link::LinkCtx},
+    link::events::LinkLayerOutput,
+};
 
 pub trait LinkLayerImpl {
-    fn on_packet_from_node(
+    fn on_packet_from_network(
         &mut self,
         ctx: &mut LinkCtx,
         packet: Packet,
@@ -12,17 +15,23 @@ pub trait LinkLayerImpl {
         dest_mac: MacAddress,
     ) -> Vec<(Duration, LinkLayerOutput)>;
 
-    fn on_packet_from_channel(
+    fn on_packet_from_physical(
         &mut self,
         ctx: &mut LinkCtx,
         packet: Packet,
     ) -> Vec<(Duration, LinkLayerOutput)>;
 
-    fn on_channel_free(&mut self, ctx: &mut LinkCtx) -> Vec<(Duration, LinkLayerOutput)>;
+    fn on_physical_free(&mut self, ctx: &mut LinkCtx) -> Vec<(Duration, LinkLayerOutput)>;
 
-    fn on_channel_busy(
+    fn on_physical_busy(
         &mut self,
         ctx: &mut LinkCtx,
         returned_packet: Packet,
+    ) -> Vec<(Duration, LinkLayerOutput)>;
+
+    fn on_callback(
+        &mut self,
+        ctx: &mut LinkCtx,
+        id: CallbackId,
     ) -> Vec<(Duration, LinkLayerOutput)>;
 }

@@ -1,11 +1,15 @@
 use crate::{
     context::{link::LinkCtx, node::NodeId, sim::SimCtx},
-    event::Event,
+    event::{Event, EventType},
     link::{
-        events::{LinkEvent, LinkLayerOutput, LinkToSelf, NetworkToLink, PhysicalToLink},
+        events::{
+            LinkEvent, LinkLayerOutput, LinkToSelf, NetworkToLink, NetworkToLinkSend,
+            PhysicalToLink,
+        },
         id::LinkLayerId,
         interface::LinkLayerImpl,
     },
+    network::events::NetworkEvent,
 };
 use simwork_util::duration::Duration;
 
@@ -20,10 +24,8 @@ impl LinkLayer {
     pub fn handle_event(&mut self, ctx: &mut SimCtx, event: LinkEvent) -> Vec<Event> {
         let output_events = match event {
             LinkEvent::FromSelf(from_self) => self.handle_event_from_self(ctx, from_self),
-            LinkEvent::FromNetwork(from_node) => self.handle_event_from_node(ctx, from_node),
-            LinkEvent::FromPhysical(from_channel) => {
-                self.handle_event_from_channel(ctx, from_channel)
-            }
+            LinkEvent::FromNetwork(_, from_net) => self.handle_event_from_network(ctx, from_net),
+            LinkEvent::FromPhysical(_, from_phy) => self.handle_event_from_physical(ctx, from_phy),
         };
 
         let mut events = Vec::with_capacity(output_events.len());
@@ -39,40 +41,67 @@ impl LinkLayer {
         ctx: &mut SimCtx,
         event: LinkToSelf,
     ) -> Vec<(Duration, LinkLayerOutput)> {
-        match event {}
+        match event {
+            LinkToSelf::Callback(id) => {
+                ctx.forget_callback(id);
+                self.layer_impl.on_callback(&mut ctx.view(self.id), id)
+            }
+        }
     }
 
-    fn handle_event_from_node(
+    fn handle_event_from_network(
         &mut self,
         ctx: &mut SimCtx,
         event: NetworkToLink,
     ) -> Vec<(Duration, LinkLayerOutput)> {
         match event {
-            NetworkToLink::Send(packet, protocol, dest_mac) => {
-                self.layer_impl
-                    .on_packet_from_node(&mut ctx.view(self.id), packet, protocol, dest_mac)
-            }
+            NetworkToLink::Send(NetworkToLinkSend {
+                proto,
+                packet,
+                dest_mac,
+            }) => self.layer_impl.on_packet_from_network(
+                &mut ctx.view(self.id),
+                packet,
+                proto,
+                dest_mac,
+            ),
         }
     }
 
-    fn handle_event_from_channel(
+    fn handle_event_from_physical(
         &mut self,
         ctx: &mut SimCtx,
         event: PhysicalToLink,
     ) -> Vec<(Duration, LinkLayerOutput)> {
         let mut dev_ctx: LinkCtx = ctx.view(self.id);
         match event {
-            PhysicalToLink::Data(packet) => {
-                self.layer_impl.on_packet_from_channel(&mut dev_ctx, packet)
-            }
-            PhysicalToLink::ReadyToTransmit => self.layer_impl.on_channel_free(&mut dev_ctx),
+            PhysicalToLink::Data(packet) => self
+                .layer_impl
+                .on_packet_from_physical(&mut dev_ctx, packet),
+            PhysicalToLink::ReadyToTransmit => self.layer_impl.on_physical_free(&mut dev_ctx),
             PhysicalToLink::ChannelBusy(returned_packet) => self
                 .layer_impl
-                .on_channel_busy(&mut dev_ctx, returned_packet),
+                .on_physical_busy(&mut dev_ctx, returned_packet),
         }
     }
 
     fn sim_event(&self, ctx: &mut SimCtx, delay: Duration, event: LinkLayerOutput) -> Event {
-        todo!()
+        let event_id = ctx.next_id();
+        let ts = ctx.now() + delay;
+        let event_type = match event {
+            LinkLayerOutput::ToSelf(LinkToSelf::Callback(id)) => {
+                ctx.register_callback(id, event_id);
+                EventType::ToLink(self.id, LinkEvent::FromSelf(LinkToSelf::Callback(id)))
+            }
+            LinkLayerOutput::ToNetwork(e, p) => {
+                let net_id = ctx
+                    .node(self.node_id)
+                    .network_id_from_protocol(p)
+                    .expect("Data requests ensures network layer exists");
+                EventType::ToNetwork(net_id, NetworkEvent::FromLink(self.id, e))
+            }
+            LinkLayerOutput::ToPhysical(link_to_physical) => todo!(),
+        };
+        Event::new(event_id, ts, event_type)
     }
 }

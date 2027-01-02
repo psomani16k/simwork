@@ -5,7 +5,7 @@ use simwork_util::address::MacAddress;
 #[derive(Debug)]
 pub enum PhysicalEvent {
     FromSelf(PhysicalToSelf),
-    FromDevice(MacAddress, LinkToPhysical),
+    FromLink(MacAddress, LinkToPhysical),
 }
 
 #[derive(Debug)]
@@ -18,5 +18,5 @@ pub enum LinkToPhysical {
 
 pub enum PhysicalLayerOutput {
     ToSelf(PhysicalToSelf),
-    ToDevice(MacAddress, PhysicalToLink),
+    ToLink(MacAddress, PhysicalToLink),
 }

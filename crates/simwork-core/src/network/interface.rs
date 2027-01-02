@@ -1,10 +1,10 @@
 use crate::{
     context::{callback::CallbackId, network::NetCtx},
     network::events::{LinkToNetworkErr, NetworkLayerOutput, TransportToNetworkErr},
-    transport::events::IpPair,
 };
 use simwork_packet::Packet;
 use simwork_util::{
+    address::{IpPair, MacPair},
     duration::Duration,
     protocols::{NetworkLayerProtocol, TransportLayerProtocol},
 };
@@ -30,6 +30,7 @@ pub trait NetworkLayerImpl {
         &mut self,
         ctx: &mut NetCtx,
         packet: Packet,
+        macs: MacPair,
     ) -> Vec<(Duration, NetworkLayerOutput)>;
 
     fn on_error_from_link(
