@@ -21,13 +21,11 @@ pub trait LinkLayerImpl {
         packet: Packet,
     ) -> Vec<(Duration, LinkLayerOutput)>;
 
-    fn on_physical_free(&mut self, ctx: &mut LinkCtx) -> Vec<(Duration, LinkLayerOutput)>;
+    fn on_physical_medium_free(&mut self, ctx: &mut LinkCtx) -> Vec<(Duration, LinkLayerOutput)>;
 
-    fn on_physical_busy(
-        &mut self,
-        ctx: &mut LinkCtx,
-        returned_packet: Packet,
-    ) -> Vec<(Duration, LinkLayerOutput)>;
+    fn on_physical_medium_busy(&mut self, ctx: &mut LinkCtx) -> Vec<(Duration, LinkLayerOutput)>;
+
+    fn on_ready_to_transmit(&mut self, ctx: &mut LinkCtx) -> Vec<(Duration, LinkLayerOutput)>;
 
     fn on_callback(
         &mut self,

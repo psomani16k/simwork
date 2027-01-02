@@ -8,10 +8,12 @@ use crate::{
     context::{node::NodeId, view::ViewCtx},
     link::{events::LinkLayerOutput, id::LinkLayerId},
     network::events::{LinkToNetwork, LinkToNetworkSend},
+    physical::id::PhysicalLayerId,
 };
 
 pub struct LinkLayerContext {
-    node: NodeId,
+    pub(crate) node: NodeId,
+    pub(crate) physical: PhysicalLayerId,
     mac: MacAddress,
 }
 

@@ -34,7 +34,8 @@ pub struct NetworkToLinkSend {
 pub enum PhysicalToLink {
     Data(Packet),
     ReadyToTransmit,
-    ChannelBusy(Packet),
+    MediumBusy,
+    MediumFree,
 }
 
 pub enum LinkLayerOutput {

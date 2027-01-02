@@ -66,10 +66,16 @@ impl SimCtx {
         self.now = timestamp;
     }
 
+    // lookups
+
     pub fn node(&self, id: NodeId) -> &Node {
         // this invariance should be held. There should be no way of creating a node without it
         // being registered in the ctx.
         self.nodes.get(&id).expect("Node for a given id exists")
+    }
+
+    pub fn channel_for(&self, id: LinkLayerId) -> PhysicalLayerId {
+        self.link_ctx.get(&id).expect("Exists").physical
     }
 
     // callbacks

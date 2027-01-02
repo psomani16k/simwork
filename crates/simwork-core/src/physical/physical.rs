@@ -1,5 +1,3 @@
-use std::collections::HashMap;
-
 use crate::{
     context::{physical::PhyCtx, sim::SimCtx},
     event::{Event, EventType},
@@ -10,11 +8,10 @@ use crate::{
         interface::PhysicalLayerImpl,
     },
 };
-use simwork_util::{address::MacAddress, duration::Duration};
+use simwork_util::duration::Duration;
 
 pub struct PhysicalLayer {
     id: PhysicalLayerId,
-    devices: HashMap<MacAddress, LinkLayerId>,
 
     layer_impl: Box<dyn PhysicalLayerImpl>,
 }
@@ -45,18 +42,27 @@ impl PhysicalLayer {
         ctx: &mut SimCtx,
         event: PhysicalToSelf,
     ) -> Vec<(Duration, PhysicalLayerOutput)> {
-        match event {}
+        match event {
+            PhysicalToSelf::Callback(id) => {
+                ctx.forget_callback(id);
+                self.layer_impl.on_callback(&mut ctx.view(self.id), id)
+            }
+        }
     }
 
     fn handle_event_from_link(
         &mut self,
         ctx: &mut SimCtx,
-        source: MacAddress,
+        source: LinkLayerId,
         event: LinkToPhysical,
     ) -> Vec<(Duration, PhysicalLayerOutput)> {
         let mut chan_ctx: PhyCtx = ctx.view(self.id);
         match event {
             LinkToPhysical::Send(packet) => {
+                assert!(
+                    chan_ctx.has_link(source),
+                    "Tried to send on a channel the link is not attached to"
+                );
                 self.layer_impl
                     .on_packet_from_link(&mut chan_ctx, source, packet)
             }
@@ -64,6 +70,24 @@ impl PhysicalLayer {
     }
 
     fn sim_event(&self, ctx: &mut SimCtx, delay: Duration, event: PhysicalLayerOutput) -> Event {
-        todo!()
+        let event_id = ctx.next_id();
+        let ts = ctx.now() + delay;
+        let event_type = match event {
+            PhysicalLayerOutput::ToSelf(PhysicalToSelf::Callback(id)) => {
+                ctx.register_callback(id, event_id);
+                EventType::ToPhysical(
+                    self.id,
+                    PhysicalEvent::FromSelf(PhysicalToSelf::Callback(id)),
+                )
+            }
+            PhysicalLayerOutput::ToLink(e, id) => {
+                assert!(
+                    ctx.view(self.id).has_link(id),
+                    "Tried to deliver to a link that is not on this channel"
+                );
+                EventType::ToLink(id, LinkEvent::FromPhysical(self.id, e))
+            }
+        };
+        Event::new(event_id, ts, event_type)
     }
 }

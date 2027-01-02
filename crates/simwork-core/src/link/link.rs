@@ -10,6 +10,7 @@ use crate::{
         interface::LinkLayerImpl,
     },
     network::events::NetworkEvent,
+    physical::events::{LinkToPhysical, PhysicalEvent::FromLink},
 };
 use simwork_util::duration::Duration;
 
@@ -78,10 +79,13 @@ impl LinkLayer {
             PhysicalToLink::Data(packet) => self
                 .layer_impl
                 .on_packet_from_physical(&mut dev_ctx, packet),
-            PhysicalToLink::ReadyToTransmit => self.layer_impl.on_physical_free(&mut dev_ctx),
-            PhysicalToLink::ChannelBusy(returned_packet) => self
+            PhysicalToLink::MediumBusy => self
                 .layer_impl
-                .on_physical_busy(&mut dev_ctx, returned_packet),
+                .on_physical_medium_busy(&mut ctx.view(self.id)),
+            PhysicalToLink::MediumFree => self
+                .layer_impl
+                .on_physical_medium_free(&mut ctx.view(self.id)),
+            PhysicalToLink::ReadyToTransmit => self.layer_impl.on_ready_to_transmit(&mut dev_ctx),
         }
     }
 
@@ -100,7 +104,10 @@ impl LinkLayer {
                     .expect("Data requests ensures network layer exists");
                 EventType::ToNetwork(net_id, NetworkEvent::FromLink(self.id, e))
             }
-            LinkLayerOutput::ToPhysical(link_to_physical) => todo!(),
+            LinkLayerOutput::ToPhysical(e) => {
+                let phy = ctx.channel_for(self.id);
+                EventType::ToPhysical(phy, FromLink(self.id, e))
+            }
         };
         Event::new(event_id, ts, event_type)
     }

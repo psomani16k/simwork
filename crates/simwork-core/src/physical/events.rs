@@ -1,15 +1,19 @@
-use crate::link::events::PhysicalToLink;
+use crate::{
+    context::callback::CallbackId,
+    link::{events::PhysicalToLink, id::LinkLayerId},
+};
 use simwork_packet::Packet;
-use simwork_util::address::MacAddress;
 
 #[derive(Debug)]
 pub enum PhysicalEvent {
     FromSelf(PhysicalToSelf),
-    FromLink(MacAddress, LinkToPhysical),
+    FromLink(LinkLayerId, LinkToPhysical),
 }
 
 #[derive(Debug)]
-pub enum PhysicalToSelf {}
+pub enum PhysicalToSelf {
+    Callback(CallbackId),
+}
 
 #[derive(Debug)]
 pub enum LinkToPhysical {
@@ -18,5 +22,5 @@ pub enum LinkToPhysical {
 
 pub enum PhysicalLayerOutput {
     ToSelf(PhysicalToSelf),
-    ToLink(MacAddress, PhysicalToLink),
+    ToLink(PhysicalToLink, LinkLayerId),
 }
