@@ -3,7 +3,9 @@ use crate::{
     event::{Event, EventType},
     link::{events::LinkEvent, id::LinkLayerId},
     physical::{
-        events::{LinkToPhysical, PhysicalEvent, PhysicalLayerOutput, PhysicalToSelf},
+        events::{
+            LinkToPhysical, LinkToPhysicalSend, PhysicalEvent, PhysicalLayerOutput, PhysicalToSelf,
+        },
         id::PhysicalLayerId,
         interface::PhysicalLayerImpl,
     },
@@ -58,7 +60,7 @@ impl PhysicalLayer {
     ) -> Vec<(Duration, PhysicalLayerOutput)> {
         let mut chan_ctx: PhyCtx = ctx.view(self.id);
         match event {
-            LinkToPhysical::Send(packet) => {
+            LinkToPhysical::Send(LinkToPhysicalSend { packet }) => {
                 assert!(
                     chan_ctx.has_link(source),
                     "Tried to send on a channel the link is not attached to"

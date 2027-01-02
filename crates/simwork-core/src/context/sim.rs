@@ -10,7 +10,7 @@ use crate::{
         bind::{BindId, BindMetadata, BindState},
         callback::CallbackId,
         connection::{ConnectionBuffer, ConnectionId, ConnectionMetadata},
-        link::LinkLayerContext,
+        link::{LinkLayerContext, SendState},
         network::NetworkLayerContext,
         node::{Node, NodeId},
         physical::PhysicalContext,
@@ -76,6 +76,33 @@ impl SimCtx {
 
     pub fn channel_for(&self, id: LinkLayerId) -> PhysicalLayerId {
         self.link_ctx.get(&id).expect("Exists").physical
+    }
+
+    // link send state
+
+    pub fn set_sending(&mut self, id: LinkLayerId) {
+        let link = self.link_ctx.get_mut(&id).expect("Exists");
+        assert!(
+            link.send_state == SendState::Requested,
+            "Tried to send a frame that was not requested in this callback"
+        );
+        link.send_state = SendState::Sending;
+    }
+
+    pub fn reset_requested(&mut self, id: LinkLayerId) {
+        let link = self.link_ctx.get_mut(&id).expect("Exists");
+        if link.send_state == SendState::Requested {
+            link.send_state = SendState::Sendable;
+        }
+    }
+
+    pub fn set_sendable(&mut self, id: LinkLayerId) {
+        let link = self.link_ctx.get_mut(&id).expect("Exists");
+        assert!(
+            link.send_state == SendState::Sending,
+            "Got ReadyToTransmit for a link that is not sending"
+        );
+        link.send_state = SendState::Sendable;
     }
 
     // callbacks

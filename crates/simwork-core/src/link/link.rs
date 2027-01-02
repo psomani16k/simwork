@@ -1,5 +1,5 @@
 use crate::{
-    context::{link::LinkCtx, node::NodeId, sim::SimCtx},
+    context::{node::NodeId, sim::SimCtx},
     event::{Event, EventType},
     link::{
         events::{
@@ -10,7 +10,7 @@ use crate::{
         interface::LinkLayerImpl,
     },
     network::events::NetworkEvent,
-    physical::events::{LinkToPhysical, PhysicalEvent::FromLink},
+    physical::events::PhysicalEvent::FromLink,
 };
 use simwork_util::duration::Duration;
 
@@ -34,6 +34,7 @@ impl LinkLayer {
             let transformed = self.sim_event(ctx, delay, data);
             events.push(transformed);
         }
+        ctx.reset_requested(self.id);
         events
     }
 
@@ -74,18 +75,20 @@ impl LinkLayer {
         ctx: &mut SimCtx,
         event: PhysicalToLink,
     ) -> Vec<(Duration, LinkLayerOutput)> {
-        let mut dev_ctx: LinkCtx = ctx.view(self.id);
         match event {
             PhysicalToLink::Data(packet) => self
                 .layer_impl
-                .on_packet_from_physical(&mut dev_ctx, packet),
+                .on_packet_from_physical(&mut ctx.view(self.id), packet),
             PhysicalToLink::MediumBusy => self
                 .layer_impl
                 .on_physical_medium_busy(&mut ctx.view(self.id)),
             PhysicalToLink::MediumFree => self
                 .layer_impl
                 .on_physical_medium_free(&mut ctx.view(self.id)),
-            PhysicalToLink::ReadyToTransmit => self.layer_impl.on_ready_to_transmit(&mut dev_ctx),
+            PhysicalToLink::ReadyToTransmit => {
+                ctx.set_sendable(self.id);
+                self.layer_impl.on_ready_to_transmit(&mut ctx.view(self.id))
+            }
         }
     }
 
@@ -105,6 +108,7 @@ impl LinkLayer {
                 EventType::ToNetwork(net_id, NetworkEvent::FromLink(self.id, e))
             }
             LinkLayerOutput::ToPhysical(e) => {
+                ctx.set_sending(self.id);
                 let phy = ctx.channel_for(self.id);
                 EventType::ToPhysical(phy, FromLink(self.id, e))
             }

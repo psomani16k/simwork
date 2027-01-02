@@ -8,13 +8,25 @@ use crate::{
     context::{node::NodeId, view::ViewCtx},
     link::{events::LinkLayerOutput, id::LinkLayerId},
     network::events::{LinkToNetwork, LinkToNetworkSend},
-    physical::id::PhysicalLayerId,
+    physical::{
+        events::{LinkToPhysical, LinkToPhysicalSend},
+        id::PhysicalLayerId,
+    },
 };
 
 pub struct LinkLayerContext {
     pub(crate) node: NodeId,
     pub(crate) physical: PhysicalLayerId,
+    pub(crate) send_state: SendState,
+
     mac: MacAddress,
+}
+
+#[derive(PartialEq, Eq, Debug)]
+pub(crate) enum SendState {
+    Sendable,
+    Requested,
+    Sending,
 }
 
 pub type LinkCtx<'a> = ViewCtx<'a, LinkLayerId>;
@@ -56,6 +68,21 @@ impl LinkCtx<'_> {
                 network,
             )),
             false => Err(data),
+        }
+    }
+
+    pub fn can_send(&self) -> bool {
+        self.ctx().send_state == SendState::Sendable
+    }
+
+    pub fn send_to_physical(&mut self, packet: Packet) -> Result<LinkLayerOutput, Packet> {
+        if self.can_send() {
+            self.ctx_mut().send_state = SendState::Requested;
+            Ok(LinkLayerOutput::ToPhysical(LinkToPhysical::Send(
+                LinkToPhysicalSend { packet },
+            )))
+        } else {
+            Err(packet)
         }
     }
 }

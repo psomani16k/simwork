@@ -17,7 +17,12 @@ pub enum PhysicalToSelf {
 
 #[derive(Debug)]
 pub enum LinkToPhysical {
-    Send(Packet),
+    Send(LinkToPhysicalSend),
+}
+
+#[derive(Debug)]
+pub struct LinkToPhysicalSend {
+    pub(crate) packet: Packet,
 }
 
 pub enum PhysicalLayerOutput {
